@@ -241,49 +241,85 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn wrapper_command_isolates_child_from_console_on_windows() {
+        const ROLE_ENV: &str = "HORIZON_TEST_REGISTRY_RUSTC_ROLE";
         const PARENT_PID_ENV: &str = "HORIZON_TEST_REGISTRY_RUSTC_PARENT_PID";
         const TEST_NAME: &str =
             "native_mods::registry_rustc::tests::wrapper_command_isolates_child_from_console_on_windows";
 
-        if let Ok(raw_pid) = std::env::var(PARENT_PID_ENV) {
-            use windows_sys::Win32::System::Console::{GetConsoleProcessList, GetConsoleWindow};
-            use windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible;
+        match std::env::var(ROLE_ENV).ok().as_deref() {
+            Some("child") => {
+                use windows_sys::Win32::System::Console::{
+                    GetConsoleProcessList, GetConsoleWindow,
+                };
+                use windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible;
 
-            assert!(
-                std::env::var_os(PLAN).is_none(),
-                "wrapper_command must scrub {PLAN} from child env"
-            );
-            let parent_pid: u32 = raw_pid.parse().expect("invalid parent pid");
-            let mut pids = [0u32; 16];
-            // SAFETY: Win32 console queries take a valid buffer and return opaque handles/counts.
-            let (hwnd, visible, count) = unsafe {
-                let hwnd = GetConsoleWindow();
-                let visible = !hwnd.is_null() && IsWindowVisible(hwnd) != 0;
-                let count = GetConsoleProcessList(pids.as_mut_ptr(), pids.len() as u32) as usize;
-                (hwnd, visible, count)
-            };
-            assert!(!visible, "wrapped child opened a visible console window ({hwnd:?})");
-            let attached = &pids[..count.min(pids.len())];
-            assert!(
-                !attached.contains(&parent_pid),
-                "wrapped child inherited parent console (parent={parent_pid}, attached={attached:?}); CREATE_NO_WINDOW is missing"
-            );
-            return;
+                assert!(
+                    std::env::var_os(PLAN).is_none(),
+                    "wrapper_command must scrub {PLAN} from child env"
+                );
+                let parent_pid: u32 = std::env::var(PARENT_PID_ENV)
+                    .expect("missing parent pid")
+                    .parse()
+                    .expect("invalid parent pid");
+                let mut pids = [0u32; 16];
+                // SAFETY: Win32 console queries take a valid buffer and return opaque handles/counts.
+                let (hwnd, visible, count) = unsafe {
+                    let hwnd = GetConsoleWindow();
+                    let visible = !hwnd.is_null() && IsWindowVisible(hwnd) != 0;
+                    let count =
+                        GetConsoleProcessList(pids.as_mut_ptr(), pids.len() as u32) as usize;
+                    (hwnd, visible, count)
+                };
+                assert!(
+                    !visible,
+                    "wrapped child opened a visible console window ({hwnd:?})"
+                );
+                let attached = &pids[..count.min(pids.len())];
+                assert!(
+                    !attached.contains(&parent_pid),
+                    "wrapped child inherited parent console (parent={parent_pid}, attached={attached:?}); CREATE_NO_WINDOW is missing"
+                );
+                return;
+            }
+            Some("driver") => {
+                assert_eq!(
+                    std::env::var(PLAN).ok().as_deref(),
+                    Some("sentinel"),
+                    "driver must receive seeded {PLAN}"
+                );
+                let exe = std::env::current_exe().unwrap();
+                let output = wrapper_command(
+                    exe,
+                    vec!["--exact".into(), TEST_NAME.into(), "--test-threads=1".into()],
+                )
+                .env(ROLE_ENV, "child")
+                .env(PARENT_PID_ENV, std::process::id().to_string())
+                .output()
+                .unwrap();
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                assert!(
+                    output.status.success() && stdout.contains("1 passed"),
+                    "console isolation child failed (status={}):\nstdout:\n{stdout}\nstderr:\n{stderr}",
+                    output.status
+                );
+                return;
+            }
+            _ => {}
         }
 
         let exe = std::env::current_exe().unwrap();
-        let output = wrapper_command(
-            exe,
-            vec!["--exact".into(), TEST_NAME.into(), "--test-threads=1".into()],
-        )
-        .env(PARENT_PID_ENV, std::process::id().to_string())
-        .output()
-        .unwrap();
+        let output = Command::new(exe)
+            .args(["--exact", TEST_NAME, "--test-threads=1"])
+            .env(ROLE_ENV, "driver")
+            .env(PLAN, "sentinel")
+            .output()
+            .unwrap();
         let stdout = String::from_utf8_lossy(&output.stdout);
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
             output.status.success() && stdout.contains("1 passed"),
-            "console isolation child failed (status={}):\nstdout:\n{stdout}\nstderr:\n{stderr}",
+            "console isolation driver failed (status={}):\nstdout:\n{stdout}\nstderr:\n{stderr}",
             output.status
         );
     }
