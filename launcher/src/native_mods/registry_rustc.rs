@@ -240,52 +240,51 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    #[ignore = "helper actor spawned by wrapper_command_isolates_child_from_console_on_windows"]
-    fn wrapper_command_console_actor() {
-        use windows_sys::Win32::System::Console::{GetConsoleProcessList, GetConsoleWindow};
-        use windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible;
-
-        assert!(
-            std::env::var_os(PLAN).is_none(),
-            "wrapper_command must scrub {PLAN} from child env"
-        );
-        let parent_pid: u32 = std::env::var("HORIZON_TEST_PARENT_PID")
-            .expect("missing parent pid")
-            .parse()
-            .expect("invalid parent pid");
-        let mut pids = [0u32; 16];
-        // SAFETY: Win32 console queries take a valid buffer and return opaque handles/counts.
-        let (hwnd, visible, count) = unsafe {
-            let hwnd = GetConsoleWindow();
-            let visible = !hwnd.is_null() && IsWindowVisible(hwnd) != 0;
-            let count = GetConsoleProcessList(pids.as_mut_ptr(), pids.len() as u32) as usize;
-            (hwnd, visible, count)
-        };
-        assert!(!visible, "wrapped child opened a visible console window ({hwnd:?})");
-        let attached = &pids[..count.min(pids.len())];
-        assert!(
-            !attached.contains(&parent_pid),
-            "wrapped child inherited parent console (parent={parent_pid}, attached={attached:?}); CREATE_NO_WINDOW is missing"
-        );
-    }
-
-    #[cfg(windows)]
-    #[test]
     fn wrapper_command_isolates_child_from_console_on_windows() {
+        const PARENT_PID_ENV: &str = "HORIZON_TEST_REGISTRY_RUSTC_PARENT_PID";
+        const TEST_NAME: &str =
+            "native_mods::registry_rustc::tests::wrapper_command_isolates_child_from_console_on_windows";
+
+        if let Ok(raw_pid) = std::env::var(PARENT_PID_ENV) {
+            use windows_sys::Win32::System::Console::{GetConsoleProcessList, GetConsoleWindow};
+            use windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible;
+
+            assert!(
+                std::env::var_os(PLAN).is_none(),
+                "wrapper_command must scrub {PLAN} from child env"
+            );
+            let parent_pid: u32 = raw_pid.parse().expect("invalid parent pid");
+            let mut pids = [0u32; 16];
+            // SAFETY: Win32 console queries take a valid buffer and return opaque handles/counts.
+            let (hwnd, visible, count) = unsafe {
+                let hwnd = GetConsoleWindow();
+                let visible = !hwnd.is_null() && IsWindowVisible(hwnd) != 0;
+                let count = GetConsoleProcessList(pids.as_mut_ptr(), pids.len() as u32) as usize;
+                (hwnd, visible, count)
+            };
+            assert!(!visible, "wrapped child opened a visible console window ({hwnd:?})");
+            let attached = &pids[..count.min(pids.len())];
+            assert!(
+                !attached.contains(&parent_pid),
+                "wrapped child inherited parent console (parent={parent_pid}, attached={attached:?}); CREATE_NO_WINDOW is missing"
+            );
+            return;
+        }
+
         let exe = std::env::current_exe().unwrap();
-        let status = wrapper_command(
+        let output = wrapper_command(
             exe,
-            vec![
-                "--include-ignored".into(),
-                "--exact".into(),
-                "native_mods::registry_rustc::tests::wrapper_command_console_actor".into(),
-            ],
+            vec!["--exact".into(), TEST_NAME.into(), "--test-threads=1".into()],
         )
-        .env("HORIZON_TEST_PARENT_PID", std::process::id().to_string())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status()
+        .env(PARENT_PID_ENV, std::process::id().to_string())
+        .output()
         .unwrap();
-        assert!(status.success(), "console isolation actor failed: {status}");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success() && stdout.contains("1 passed"),
+            "console isolation child failed (status={}):\nstdout:\n{stdout}\nstderr:\n{stderr}",
+            output.status
+        );
     }
 }
