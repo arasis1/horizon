@@ -986,6 +986,14 @@
   {
     "package": "horizon-launcher",
     "target": "lib",
+    "test": "native_mods::registry_rustc::tests::wrapper_command_console_actor",
+    "path": "launcher/src/native_mods/registry_rustc.rs",
+    "reason": "helper actor spawned by wrapper_command_isolates_child_from_console_on_windows",
+    "rationale": "Explicit manual runner subprocess in tools/ci/ignored-tests/manual-horizon-launcher.txt: helper actor spawned by wrapper_command_isolates_child_from_console_on_windows. Not selected by daily shards."
+  },
+  {
+    "package": "horizon-launcher",
+    "target": "lib",
     "test": "pictures::tests::a_32k_screenshot_is_read_in_little_memory",
     "path": "launcher/src/pictures.rs",
     "reason": "slow soak: 2 GiB of pixels; run with --ignored --nocapture",
