@@ -99,6 +99,13 @@ pub(super) struct NativeShaders {
 }
 
 impl NativeShaders {
+    /// The pick for which the loader has no drawing version. Use the cached path:
+    /// a manifest being edited may no longer resolve by id.
+    pub fn refused_selection(&self) -> Option<&str> {
+        (!self.selection.is_empty() && outcome(&self.resolved) == Some(false))
+            .then_some(self.selection.as_str())
+    }
+
     /// Gives `renderer` the frame's entity runs, its ray-only entities and the hand's ids.
     pub fn hand_over(&mut self, renderer: &mut horizon_client::gfx::Renderer) {
         renderer.take_entity_runs(self.entity_runs.get_mut(), self.posed_runs.get_mut());
@@ -872,6 +879,24 @@ pub(super) fn fingerprint(path: &Path) -> Option<u64> {
 mod tests {
     use super::not_drawn;
     use horizon_shader_api::Manifest;
+
+    #[test]
+    fn only_refusals_without_a_drawing_version_mark_the_pick() {
+        use super::{NativeShaders, remember_look};
+        let mut state = NativeShaders::default();
+        let path = state.resolve_path(|| "refusal-test".into(), "selected", true);
+        assert_eq!(state.refused_selection(), None);
+        remember_look(&path, None, false, false, true);
+        assert_eq!(state.refused_selection(), None);
+        remember_look(&path, None, false, true, true);
+        assert_eq!(state.refused_selection(), Some("selected"));
+        remember_look(&path, None, true, false, false);
+        assert_eq!(state.refused_selection(), None);
+        remember_look(&path, None, false, false, false);
+        assert_eq!(state.refused_selection(), Some("selected"));
+        state.forget_selection();
+        assert_eq!(state.refused_selection(), None);
+    }
 
     #[test]
     fn outcomes_and_refusals_survive_renderer_resets() {

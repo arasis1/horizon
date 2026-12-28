@@ -107,6 +107,13 @@ impl OptionsUi {
     pub fn set_controller_context(&mut self, context: crate::controller_ui::Context) {
         self.controller.screen.context = context;
     }
+    /// A refused pick remains selected so editing its files can recover it.
+    pub fn set_refused_shader_pack(&mut self, key: Option<&str>) {
+        let refused = &mut self.shader.screen.refused;
+        if refused.as_deref() != key {
+            *refused = key.map(str::to_owned);
+        }
+    }
     /// Whether a shader pack is compiling in the background: the game sets it before each draw.
     pub fn set_shader_pack_loading(&mut self, loading: bool) {
         self.shader.screen.loading = loading;
