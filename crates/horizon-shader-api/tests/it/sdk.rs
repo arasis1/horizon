@@ -144,6 +144,7 @@ fn every_template_makes_a_pack_that_passes() {
 }
 
 #[test]
+#[ignore = "daily"]
 fn check_reports_declared_storage_costs() {
     let dir = scratch("costs");
     let path = dir.to_str().unwrap();
