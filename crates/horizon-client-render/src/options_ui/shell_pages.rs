@@ -108,10 +108,14 @@ impl OptionsUi {
         self.controller.screen.context = context;
     }
     /// A refused pick remains selected so editing its files can recover it.
-    pub fn set_refused_shader_pack(&mut self, key: Option<&str>) {
+    pub fn set_refused_shader_pack(&mut self, key: Option<(&str, &str)>) {
         let refused = &mut self.shader.screen.refused;
-        if refused.as_deref() != key {
-            *refused = key.map(str::to_owned);
+        if refused
+            .as_ref()
+            .map(|(id, file)| (id.as_str(), file.as_str()))
+            != key
+        {
+            *refused = key.map(|(id, file)| (id.to_owned(), file.to_owned()));
         }
     }
     /// Whether a shader pack is compiling in the background: the game sets it before each draw.

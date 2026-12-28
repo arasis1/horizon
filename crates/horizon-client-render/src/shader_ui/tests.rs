@@ -117,7 +117,7 @@ fn refused_native_pick_is_off_until_recovery_and_can_still_be_cleared() {
         screen.sheets(&s)[0].groups[0].rows[0].value,
         Value::Switch(true)
     );
-    screen.refused = Some("broken".into());
+    screen.refused = Some(("broken".into(), "broken".into()));
     assert_ne!(screen.stamp(&s), before);
     let sheets = screen.sheets(&s);
     let row = &sheets[0].groups[0].rows[0];
@@ -130,7 +130,13 @@ fn refused_native_pick_is_off_until_recovery_and_can_still_be_cleared() {
         screen.sheets(&s)[0].groups[0].rows[0].value,
         Value::Switch(true)
     );
-    screen.refused = Some("broken".into());
+    // The saved id survives a refresh that can now only list the file.
+    s.horizon.shader_pack = "horizon:probe".into();
+    s.shader_packs[0].file = "broken".into();
+    screen.refused = Some(("horizon:probe".into(), "broken".into()));
+    let sheets = screen.sheets(&s);
+    assert!(sheets[0].groups[0].rows[0].about.contains("refused"));
+    assert!(!sheets[0].groups[0].rows[1].about.contains("refused"));
     screen.press(&mut s, Item::Pack(0), false);
     assert!(s.horizon.shader_pack.is_empty());
     screen.press(&mut s, Item::Pack(1), false);
