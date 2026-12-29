@@ -659,7 +659,7 @@ pub(super) fn layer_table(name: &str, table: &[(u32, u32)]) -> String {
 /// Use the page's own decoder for all layouts. Only a pack that reads the field
 /// gets the three extra corner reads. Vertex-buffer draws have no page binding.
 pub(super) fn quad_uv_entries(source: &str, call: &str) -> String {
-    let known = source.contains("quad_uv_center: vec3<f32>");
+    let known = call.contains("@quad_uv@") && horizon_shader_api::stages::has_quad_uv_input(source);
     let body = if known {
         "var sum = horizon_terrain_terrain_uv(current, w);
     for (var i = 1u; i < 4u; i++) {

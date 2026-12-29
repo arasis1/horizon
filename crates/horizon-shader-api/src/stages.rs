@@ -2807,6 +2807,16 @@ fn texts_name<'a>(mut texts: impl Iterator<Item = &'a str>, names: &[&str]) -> b
     })
 }
 
+/// Does the composed vertex/material module include the optional quad UV input?
+/// The prelude carries the pack-wide decision even if another file opted in.
+/// Match the checker's identifiers, so comments and longer names do not count.
+pub fn has_quad_uv_input(source: &str) -> bool {
+    texts_name(
+        std::iter::once(source),
+        &[crate::inputs::VERTEX_QUAD_UV.name],
+    )
+}
+
 /// Whether the files of `pack` name one of `names` anywhere outside a comment, dead code included.
 fn files_name(pack: &Pack, names: &[&str]) -> bool {
     let texts = pack
@@ -3025,7 +3035,7 @@ pub(crate) fn compose_traced(
             &compose_traced(pack, kind, file, at, Build::default()).text,
             step,
         );
-    let quad_uv = m.vertex.is_some() && files_name(pack, &["quad_uv_center"]);
+    let quad_uv = m.vertex.is_some() && files_name(pack, &[crate::inputs::VERTEX_QUAD_UV.name]);
     let mut prelude = kind.prelude_rays(
         m.vertex.is_some(),
         quad_uv,
