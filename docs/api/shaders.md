@@ -76,6 +76,7 @@ files = ["pbr.wgsl"]       # optional, on any stage: WGSL put after `shared`, be
 
 [vertex]                   # needs [material]: where corners of terrain are drawn, for the world and the shadow map; shares the material's module
 file = "vertex.wgsl"
+# VertexInput.block_center.xyz points to the owning centre when .w is 1.
 
 [frame]                    # optional
 fog = "pack"               # optional: the pack fogs what its stages draw itself (Horizon does under "engine", the default)

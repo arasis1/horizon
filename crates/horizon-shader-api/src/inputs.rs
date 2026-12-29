@@ -779,12 +779,25 @@ pub const VERTEX_TRANSLUCENT: Field = Field {
     doc: "With `[vertex]`, whether this is the translucent terrain pass, including when drawing its shadow. True for stained glass and ice as well as water.",
 };
 
+/// Vector to the owning block centre and an explicit availability flag.
+pub const VERTEX_OWNER: Field = Field {
+    name: "block_center",
+    ty: "vec4<f32>",
+    doc: "With `[vertex]`, xyz is the owning block centre minus the original position in blocks. The w component is 1 when the mesher verified a unique source and 0 otherwise. Check w first. Available on tagged solid section pages and displacement grids, including shadows. Direct vertex buffers, merged quads and unsupported geometry return zero.",
+};
+
 pub fn vertex_input(shaded_tint: bool, vertex: bool) -> String {
+    vertex_input_with_owner(shaded_tint, vertex, false)
+}
+
+pub(crate) fn vertex_input_with_owner(shaded_tint: bool, vertex: bool, owner: bool) -> String {
     let mut out = shaded(&VERTEX_INPUT, shaded_tint);
     if vertex {
         out.truncate(out.len() - 2);
-        let f = VERTEX_TRANSLUCENT;
-        out += &format!("    {}: {},\n}}\n", f.name, f.ty);
+        for f in std::iter::once(VERTEX_TRANSLUCENT).chain(owner.then_some(VERTEX_OWNER)) {
+            out += &format!("    {}: {},\n", f.name, f.ty);
+        }
+        out += "}\n";
     }
     out
 }
