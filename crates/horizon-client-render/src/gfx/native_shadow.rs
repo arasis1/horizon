@@ -102,7 +102,7 @@ fn horizon_shadow_cutout(in: HorizonShadowOut) {
 ";
 
 const PACK_COVERAGE: &str = "
-fn horizon_caster_input(in: HorizonShadowOut, translucent: bool) -> horizon_caster_ShadowInput {
+fn horizon_shadow_caster_input(in: HorizonShadowOut, translucent: bool) -> horizon_caster_ShadowInput {
     let layer = in.layer & 0x7fffu;
     let sprite = horizon_terrain_sprite(in.uv, layer);
     let solid = (in.layer & 0x8000u) != 0u || horizon_shadow_solid(layer);
@@ -113,10 +113,10 @@ fn horizon_caster_input(in: HorizonShadowOut, translucent: bool) -> horizon_cast
         translucent, in.fluid != 0u, covered, transmission, frame.time);
 }
 fn horizon_shadow_cutout(in: HorizonShadowOut) {
-    _ = horizon_caster_shadow(horizon_caster_input(in, false));
+    _ = horizon_caster_shadow(horizon_shadow_caster_input(in, false));
 }
 @fragment fn horizon_shadow_fs_translucent(in: HorizonShadowOut) -> @location(0) vec4<f32> {
-    return horizon_caster_shadow(horizon_caster_input(in, true));
+    return horizon_caster_shadow(horizon_shadow_caster_input(in, true));
 }
 ";
 
@@ -1214,9 +1214,13 @@ mod tests {
         use horizon_shader_api::{MANIFEST, Pack, StageKind, check};
         let manifest = "schema = 1\nid = \"t\"\nname = \"T\"\nversion = \"1\"\napi = \"0.2\"\n\
             [material]\nfile = \"material.wgsl\"\n[shadow]\nfile = \"caster.wgsl\"\n[displacement]\n";
-        let caster = "fn shadow(input: ShadowInput) -> vec4<f32> {
-            if input.material == 7u && !input.covered { discard; }
-            return input.transmission;
+        let caster = "fn rgb(v: vec3<f32>) -> vec3<f32> { return v; }
+        fn input(v: ShadowInput) -> vec4<f32> {
+            return vec4(rgb(v.sprite. /* swizzle */ rgb), v.transmission.a);
+        }
+        fn shadow(v: ShadowInput) -> vec4<f32> {
+            if v.material == 7u && !v.covered { discard; }
+            return input(v);
         }";
         let material = "fn material(input: MaterialInput) -> Surface {\n    \
                 return Surface(input.albedo);\n}\n\

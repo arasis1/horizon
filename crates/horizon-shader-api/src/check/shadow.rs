@@ -1,5 +1,5 @@
 //! Check the pack function independently of the terrain vertex or displacement module.
-use super::{Capabilities, MAX_EXPRESSIONS, PackOption, ValidationFlags, Validator, identifiers};
+use super::{Capabilities, MAX_EXPRESSIONS, PackOption, ValidationFlags, Validator};
 
 const INPUT: &str = "
 struct ShadowInput {
@@ -74,7 +74,7 @@ pub(super) fn checked(
     let original = format!("{INPUT}{source}\n");
     let mut joined = String::with_capacity(original.len());
     let mut start = 0;
-    for (at, name) in identifiers(&original) {
+    for (at, name) in crate::stages::scan_identifiers(&original, false) {
         // An alias of a named input can disappear from Naga's types but survive in
         // the source joined to the engine's Frame declaration.
         if name == "alias" {
@@ -83,7 +83,7 @@ pub(super) fn checked(
         if name.starts_with("horizon_") {
             return Err("names starting with horizon_ are Horizon's".into());
         }
-        if names.contains(name) {
+        if (at >= INPUT.len() || name == "ShadowInput") && names.contains(name) {
             joined.push_str(&original[start..at]);
             joined.push_str("horizon_caster_");
             start = at;

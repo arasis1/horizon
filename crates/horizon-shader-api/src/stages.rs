@@ -2668,6 +2668,12 @@ fn skip_trivia(text: &str, mut at: usize) -> usize {
 /// The names in WGSL `text` outside its comments (block comments nest), each with its byte
 /// offset, in order.
 pub(crate) fn identifiers(text: &str) -> Vec<(usize, &str)> {
+    scan_identifiers(text, true)
+}
+
+/// Omit field selections and swizzles when renaming module declarations.
+pub(crate) fn scan_identifiers(text: &str, include_members: bool) -> Vec<(usize, &str)> {
+    let mut member = false;
     let bytes = text.as_bytes();
     let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
     let mut names = Vec::new();
@@ -2679,10 +2685,14 @@ pub(crate) fn identifiers(text: &str) -> Vec<(usize, &str)> {
         }
         if word(bytes[at]) {
             let end = at + bytes[at..].iter().take_while(|b| word(**b)).count();
-            names.push((at, &text[at..end]));
+            if !member || include_members {
+                names.push((at, &text[at..end]));
+            }
+            member = false;
             at = end;
         } else {
             // A character of any width: `at` stays on a boundary.
+            member = bytes[at] == b'.';
             at += text[at..].chars().next().map_or(1, char::len_utf8);
         }
     }
