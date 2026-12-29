@@ -609,6 +609,14 @@ impl Audio {
         Ok(handle)
     }
 
+    /// Stop streams held by disabled mods, including handles on their audio workers.
+    pub fn stop_disabled_mod_streams(&self, disabled: &std::collections::BTreeSet<String>) {
+        let mut pool = self.mod_streams.lock().unwrap_or_else(|e| e.into_inner());
+        pool.stop_disabled(disabled, &self.backend.mixer);
+        self.has_mod_streams
+            .store(!pool.is_empty(), std::sync::atomic::Ordering::Relaxed);
+    }
+
     /// Resolves entity-following audio stream placements for the current frame.
     /// Takes no lock when no streams are open or mod audio gain is zero.
     pub fn resolve_mod_audio_entities(
@@ -3749,12 +3757,7 @@ impl Audio {
     }
     /// Removal belongs to the old object even if its numeric id is immediately reused.
     pub fn remove_sound_entity(&mut self, id: u32) {
-        for entity in self
-            .engine
-            .bound_entities()
-            .into_iter()
-            .filter(|e| e.id == id)
-        {
+        for entity in self.engine.bound_entity_refs().filter(|e| e.id == id) {
             let mut state = entity.state();
             state.removed = true;
             entity.update(state);
