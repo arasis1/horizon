@@ -2228,7 +2228,10 @@ fn terrain_shadow_function_is_checked_in_isolation() {
         return input.transmission;
     }";
     assert!(build(good).unwrap().shadow_source.is_some());
+    assert!(build(&format!("// alias Frame = f32;\n{good}")).is_ok());
     for bad in [
+        format!("alias Frame = f32;\n{good}"),
+        format!("alias Frame = ShadowInput;\n{good}"),
         good.replace("shadow(", "wrong("),
         good.replace("vec4<f32>", "vec3<f32>"),
         format!("@group(0) @binding(0) var t: texture_2d<f32>;\n{good}"),
