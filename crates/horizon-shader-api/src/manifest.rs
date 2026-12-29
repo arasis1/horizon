@@ -974,6 +974,7 @@ struct Raw {
     post_opaque: bool,
     #[serde(default)]
     blocks: bool,
+    #[serde(default, deserialize_with = "crate::kept::dimensions")]
     block_grid_size: Option<[u32; 3]>,
     kept: Option<crate::kept::RawKept>,
     #[serde(default)]
