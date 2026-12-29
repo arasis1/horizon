@@ -424,11 +424,11 @@ fn small_bloom_outputs_keep_their_share_of_the_budget() {
     );
     refused(&outputs(&[Some(0.00390625)]), "scale 0.00390625");
     refused(
-        &resource("history", "format = \"rgba16float\"\nscale = 0.125"),
+        &resource("bloom_history", "format = \"rgba16float\"\nscale = 0.125"),
         "scale 0.125",
     );
     // Two full-size history versions plus four full targets fill the budget exactly.
-    let history = resource("history", "format = \"rgba16float\"\nscale = 1.0");
+    let history = resource("bloom_history", "format = \"rgba16float\"\nscale = 1.0");
     parse(&format!("{history}{}", outputs(&[None; 4]))).unwrap();
     refused(
         &format!(
