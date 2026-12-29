@@ -140,6 +140,7 @@ struct HorizonDisplaceQuad {
     c2: HorizonDisplaceCorner,
     c3: HorizonDisplaceCorner,
     origin: vec3<f32>,
+    section_w: f32,
     normal: vec3<f32>,
     look: vec2<u32>,
 }
@@ -241,7 +242,7 @@ fn horizon_displace_step(v: u32, q: HorizonDisplaceQuad) -> HorizonDisplacePoint
     p.look = q.look;
     p.ao = horizon_displace_ao(q.look, s, t);
     p.base = horizon_material_displace(position, p.uv, q.c0.layer, p.color,
-        vec2<u32>(p.light + 0.5), p.look, p.ao);
+        vec2<u32>(p.light + 0.5), p.look, p.ao, q.section_w);
     p.near = 1.0 - smoothstep(0.75 * horizon_displace_distance, horizon_displace_distance - 0.1,
         length(p.base));
     p.position = p.base - p.normal * depth;
@@ -257,7 +258,7 @@ fn horizon_displace_point(v: u32, instance: u32) -> HorizonDisplacePoint {
     let c3 = horizon_displace_corner(pick.x, 3u, section.origin.w);
     let look = horizon_look(section.looks + (pick.x - section.first) * section.stride);
     if horizon_displace_steps {
-        return horizon_displace_step(v, HorizonDisplaceQuad(c0, c1, c2, c3, section.origin.xyz,
+        return horizon_displace_step(v, HorizonDisplaceQuad(c0, c1, c2, c3, section.origin.xyz, section.origin.w,
             normalize(cross(c1.position - c0.position, c2.position - c0.position)), look));
     }
     // The cell's two triangles wind as the quad's (0, 1, 2) and (0, 2, 3).
@@ -276,7 +277,7 @@ fn horizon_displace_point(v: u32, instance: u32) -> HorizonDisplacePoint {
     p.look = look;
     p.ao = horizon_displace_ao(look, s, t);
     p.base = horizon_material_displace(position + section.origin.xyz, p.uv, c0.layer, p.color,
-        vec2<u32>(p.light + 0.5), p.look, p.ao);
+        vec2<u32>(p.light + 0.5), p.look, p.ao, section.origin.w);
     let layer = c0.layer & 0x7fffu;
     // The heights at about a texel a cell.
     let lods = i32(textureNumLevels(horizon_pbr_normals)) - 1;
