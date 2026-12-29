@@ -1769,7 +1769,7 @@ const VERTEX_ENTRIES: &str = "\
 ) -> @builtin(position) vec4<f32> {
     let horizon_shaded = horizon_decode_rgba(shaded);
     let input = VertexInput(position, uv, material, light, horizon_decode_rgba(tint), shade, ao,
-        flags & 7u, flags >> 30u@shaded_tint@);
+        flags & 7u, flags >> 30u, (flags & 8u) != 0u@shaded_tint@);
     return frame.projection * frame.view * vec4<f32>(vertex(input), 1.0);
 }
 ";

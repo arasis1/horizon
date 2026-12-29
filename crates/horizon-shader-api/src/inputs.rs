@@ -748,6 +748,7 @@ pub const VERTEX_INPUT: Struct = Struct {
         ao: "f32" = "As `MaterialInput.ao`, at this corner.",
         face: "u32" = "As `MaterialInput.face`.",
         fluid: "u32" = "As `MaterialInput.fluid`: 0 not a fluid, 1 water, 2 lava.",
+        translucent: "bool" = "Whether this is the translucent terrain pass, including when drawing its shadow. True for stained glass and ice as well as water.",
     },
 };
 
