@@ -2201,11 +2201,13 @@ extra_outputs = {count}
         ]
         .map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec()))
         .into();
-        Pack::from_files(files).is_ok_and(|p| check(&p).is_ok())
+        Pack::from_files(files)
     };
-    assert!(build(2));
-    for invalid in [0, 1, 3] {
-        assert!(!build(invalid));
+    let error = build(3).err().expect("manifest must reject a third output");
+    assert!(error.to_string().contains("accepts 0..=2"), "{error}");
+    assert!(check(&build(2).unwrap()).is_ok());
+    for invalid in [0, 1] {
+        assert!(check(&build(invalid).unwrap()).is_err());
     }
 }
 
