@@ -423,6 +423,9 @@ pub const DISPLACEMENT_CELLS: std::ops::RangeInclusive<u32> = 4..=64;
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Shadow {
+    /// Optional coverage function shared by opaque and retained entity casters.
+    #[serde(default)]
+    pub entity_file: Option<String>,
     /// The map's side, in texels.
     #[serde(default = "default_shadow_resolution")]
     pub resolution: u32,
@@ -455,6 +458,7 @@ impl Default for Shadow {
     /// `[shadow]` with no keys.
     fn default() -> Self {
         Shadow {
+            entity_file: None,
             resolution: default_shadow_resolution(),
             distance: default_shadow_distance(),
             solid_materials: Vec::new(),
@@ -1513,6 +1517,7 @@ impl Manifest {
         for file in raw
             .shared
             .iter()
+            .chain(raw.shadow.iter().filter_map(|s| s.entity_file.as_ref()))
             .chain(stages.flat_map(|s| s.files.iter().chain(std::iter::once(&s.file))))
         {
             if !crate::package::plain_path(file) || !file.ends_with(".wgsl") {
@@ -2331,6 +2336,7 @@ impl Manifest {
         for file in self
             .shared
             .iter()
+            .chain(self.shadow.iter().filter_map(|s| s.entity_file.as_ref()))
             .chain(stages.flat_map(|s| s.files.iter().chain(std::iter::once(&s.file))))
         {
             if !files.contains(&file.as_str()) {
