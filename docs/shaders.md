@@ -623,7 +623,7 @@ The game shows the options on the pack's settings screen. Branches on an option 
 skips the side that isn't taken.
 
 For light shafts that need the sprite separately from tinted transmission, set `sprite = true` in
-`[shadow]`. In a raster post pass, when `frame.has_shadow != 0u`, use
+`[shadow]`. In a raster or compute post pass, when `frame.has_shadow != 0u`, use
 `textureLoad(horizon_shadow_sprite, p, 0)` at the same texel `p` as `shadow_color`. It gives the nearest
 surviving translucent terrain sample before tint and colour conversion, with its sampled alpha even on
 water. Empty texels are transparent black. This adds one RGBA16Float map (32 MiB at 2048²).

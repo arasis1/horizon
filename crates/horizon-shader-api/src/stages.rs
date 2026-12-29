@@ -3040,7 +3040,7 @@ pub(crate) fn compose_traced(
     ) + &texture_declarations(&pack.manifest.textures);
     if matches!(kind, StageKind::Post | StageKind::Compute) {
         prelude += &post_target_declarations(&pack.manifest);
-        if kind == StageKind::Post && m.shadow.as_ref().is_some_and(|s| s.sprite) {
+        if m.shadow.as_ref().is_some_and(|s| s.sprite) {
             prelude += &format!(
                 "@group({GROUP}) @binding({POST_SHADOW_SPRITE_BINDING}) var horizon_shadow_sprite: texture_2d<f32>;\n"
             );
