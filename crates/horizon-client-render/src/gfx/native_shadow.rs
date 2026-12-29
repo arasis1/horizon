@@ -137,7 +137,7 @@ struct HorizonShadowSample {{
     @location({location}) sprite: vec4<f32>,
 }}
 @fragment fn horizon_shadow_fs_sprite(in: HorizonShadowOut) -> HorizonShadowSample {{
-    let input = horizon_caster_input(in, true);
+    let input = horizon_shadow_caster_input(in, true);
     let result = horizon_caster_shadow(input);
     return HorizonShadowSample({values}, input.sprite);
 }}
@@ -146,7 +146,7 @@ struct HorizonShadowSample {{
 }
 
 const PACK_COVERAGE: &str = "
-fn horizon_caster_input(in: HorizonShadowOut, translucent: bool) -> horizon_caster_ShadowInput {
+fn horizon_shadow_caster_input(in: HorizonShadowOut, translucent: bool) -> horizon_caster_ShadowInput {
     let layer = in.layer & 0x7fffu;
     let sprite = horizon_terrain_sprite(in.uv, layer);
     let solid = (in.layer & 0x8000u) != 0u || horizon_shadow_solid(layer);
@@ -154,13 +154,13 @@ fn horizon_caster_input(in: HorizonShadowOut, translucent: bool) -> horizon_cast
     let alpha = select(min(sprite.a, 0.99), 1.0, in.fluid != 0u);
     let transmission = vec4(horizon_line_in(sprite.rgb * in.tint), alpha);
     return horizon_caster_ShadowInput(sprite, in.tint, in.uv, horizon_sprite_material(layer),
-        translucent, in.fluid != 0u, covered, transmission);
+        translucent, in.fluid != 0u, covered, transmission, frame.time);
 }
 fn horizon_shadow_cutout(in: HorizonShadowOut) {
-    _ = horizon_caster_shadow(horizon_caster_input(in, false));
+    _ = horizon_caster_shadow(horizon_shadow_caster_input(in, false));
 }
 @fragment fn horizon_shadow_fs_translucent(in: HorizonShadowOut) -> @location(0) vec4<f32> {
-    return horizon_caster_shadow(horizon_caster_input(in, true));
+    return horizon_caster_shadow(horizon_shadow_caster_input(in, true));
 }
 ";
 
@@ -765,7 +765,16 @@ impl NativeShadow {
         let staged = vertex.is_some();
         let module = naga::front::wgsl::parse_str(&text)
             .map_err(|e| format!("shadow pass: {}", e.emit_to_string(&text)))?;
+        // Resolve the private copy independently of overrides in vertex and material stages.
+        let caster_values: Vec<_> = constants
+            .iter()
+            .map(|(name, value)| (format!("horizon_caster_{name}"), *value))
+            .collect();
         let mut constants = super::native_post::present_constants(&module, constants);
+        constants.extend(super::native_post::present_constants(
+            &module,
+            &caster_values,
+        ));
         constants.extend([
             ("horizon_terrain_SPRITE_ARRAYS", shape.sprites[0]),
             ("horizon_terrain_SPRITE_SPLIT", shape.sprites[1]),
@@ -786,7 +795,7 @@ impl NativeShadow {
                 // The frame alone, and under `[displacement]` the height maps its grid moves by.
                 let frame_entry = wgpu::BindGroupLayoutEntry {
                     binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,
@@ -1305,19 +1314,19 @@ mod tests {
         use horizon_shader_api::{MANIFEST, Pack, StageKind, check};
         let manifest = "schema = 1\nid = \"t\"\nname = \"T\"\nversion = \"1\"\napi = \"0.2\"\n\
             [material]\nfile = \"material.wgsl\"\n[shadow]\nfile = \"caster.wgsl\"\n[displacement]\n";
-        let caster = "fn shadow(input: ShadowInput) -> vec4<f32> {
-            if input.material == 7u && !input.covered { discard; }
-            return input.transmission;
+        let caster = "fn rgb(v: vec3<f32>) -> vec3<f32> { return v; }
+        fn input(v: ShadowInput) -> vec4<f32> {
+            return vec4(rgb(v.sprite. /* swizzle */ rgb), v.transmission.a);
+        }
+        fn shadow(v: ShadowInput) -> vec4<f32> {
+            if v.material == 7u && !v.covered { discard; }
+            return input(v);
         }";
         let material = "fn material(input: MaterialInput) -> Surface {\n    \
                 return Surface(input.albedo);\n}\n\
             fn displacement(input: DisplacementInput) -> f32 {\n    \
                 return (1.0 - input.height) * 0.125;\n}\n";
-        for (count, fields) in [
-            (0, ""),
-            (1, ", input.sprite"),
-            (2, ", input.sprite, input.tint.xyzz"),
-        ] {
+        for (count, fields) in [(0, ""), (1, ", v.sprite"), (2, ", v.sprite, v.tint.xyzz")] {
             let manifest = manifest.replace(
                 "[shadow]",
                 &format!("[shadow]\nsprite = true\nextra_outputs = {count}"),
@@ -1325,10 +1334,15 @@ mod tests {
             let caster = if count == 0 {
                 caster.to_owned()
             } else {
-                caster.replace("vec4<f32>", "ShadowOutput").replace(
-                    "return input.transmission;",
-                    &format!("return ShadowOutput(input.transmission{fields});"),
-                )
+                caster
+                    .replace(
+                        "fn shadow(v: ShadowInput) -> vec4<f32>",
+                        "fn shadow(v: ShadowInput) -> ShadowOutput",
+                    )
+                    .replace(
+                        "return input(v);",
+                        &format!("return ShadowOutput(input(v){fields});"),
+                    )
             };
             let files = [
                 (MANIFEST, manifest.as_str()),
