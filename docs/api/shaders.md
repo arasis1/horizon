@@ -76,6 +76,7 @@ files = ["pbr.wgsl"]       # optional, on any stage: WGSL put after `shared`, be
 
 [vertex]                   # needs [material]: where corners of terrain are drawn, for the world and the shadow map; shares the material's module
 file = "vertex.wgsl"
+# VertexInput.block_emission gives the emitted block light level divided by 15.
 
 [frame]                    # optional
 fog = "pack"               # optional: the pack fogs what its stages draw itself (Horizon does under "engine", the default)

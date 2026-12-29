@@ -779,12 +779,31 @@ pub const VERTEX_TRANSLUCENT: Field = Field {
     doc: "With `[vertex]`, whether this is the translucent terrain pass, including when drawing its shadow. True for stained glass and ice as well as water.",
 };
 
+/// Normalized block or fluid light emission, independent of received light.
+pub const VERTEX_BLOCK_EMISSION: Field = Field {
+    name: "block_emission",
+    ty: "f32",
+    doc: "With `[vertex]`, the light level the block or fluid gives off divided by 15, as in `MaterialInput.emission`. This is independent of received block light (`light.x`).",
+};
+
 pub fn vertex_input(shaded_tint: bool, vertex: bool) -> String {
+    vertex_input_with_emission(shaded_tint, vertex, false)
+}
+
+pub(crate) fn vertex_input_with_emission(
+    shaded_tint: bool,
+    vertex: bool,
+    block_emission: bool,
+) -> String {
     let mut out = shaded(&VERTEX_INPUT, shaded_tint);
     if vertex {
         out.truncate(out.len() - 2);
-        let f = VERTEX_TRANSLUCENT;
-        out += &format!("    {}: {},\n}}\n", f.name, f.ty);
+        for f in std::iter::once(VERTEX_TRANSLUCENT)
+            .chain(block_emission.then_some(VERTEX_BLOCK_EMISSION))
+        {
+            out += &format!("    {}: {},\n", f.name, f.ty);
+        }
+        out += "}\n";
     }
     out
 }

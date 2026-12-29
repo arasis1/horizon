@@ -680,9 +680,20 @@ fn horizon_material_displace(pos: vec3<f32>, uv: vec2<f32>, layer: u32, color: v
     let horizon_shaded = vec4(horizon_line_in(color.rgb), 1.0);
     return vertex(VertexInput(pos, uv, horizon_sprite_material(layer & 0x7fffu), lit,
         vec4(horizon_line_in(tint), 1.0), horizon_line_in(vec3(horizon_look_shade(code))).x,
-        horizon_line_in(vec3(ao)).x, face, kind@shaded_tint@, horizon_material_translucent));
+        horizon_line_in(vec3(ao)).x, face, kind@shaded_tint@, horizon_material_translucent@block_emission@));
 }
 ";
+
+/// The high nibble stores 15 minus the emitted level (mesher::giving_off).
+/// Decode the unmodified alpha byte, independent of the block and sky light samples.
+pub(super) fn vertex_emission(wrapper: &str, source: &str) -> String {
+    let arg = if horizon_shader_api::stages::has_block_emission_input(source) {
+        ", f32(15u - (u32(round(color.a * 255.0)) >> 4u)) / 15.0"
+    } else {
+        ""
+    };
+    wrapper.replace("@block_emission@", arg)
+}
 
 /// The surface target (the post stage's `scene_surface`): the bits of four floats, x the normal
 /// (two snorm16 in its bits), y smoothness, z the pack's data, w the fragment's depth. Stored
@@ -913,7 +924,7 @@ fn shader_source_with(
         vanilla_terrain(),
         super::native_post::line_helpers(linear),
         if vertex {
-            shaded(DISPLACE_PACK)
+            shaded(&vertex_emission(DISPLACE_PACK, source))
         } else {
             DISPLACE_VANILLA.to_owned()
         },
@@ -1975,7 +1986,7 @@ mod tests {
         let material = "fn material(input: MaterialInput) -> Surface {\n    \
                 return Surface(input.albedo * input.tint * vec4(input.colored_light, 1.0));\n}\n";
         let vertex = "fn vertex(input: VertexInput) -> vec3<f32> {\n    \
-                return input.position + select(input.tint.rgb, vec3(0.0), input.translucent);\n}\n";
+                return input.position + select(input.tint.rgb * input.block_emission, vec3(0.0), input.translucent);\n}\n";
         let files = [
             (MANIFEST, manifest),
             ("material.wgsl", material),

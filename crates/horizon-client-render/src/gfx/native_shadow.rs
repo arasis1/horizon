@@ -658,6 +658,7 @@ fn shader_source(
             super::native_material::DISPLACE_VANILLA,
         ),
     };
+    let displace = super::native_material::vertex_emission(displace, &head);
     let coverage = match caster {
         Some(source) => {
             let ids = if grid.is_none() && vertex.is_none() {
