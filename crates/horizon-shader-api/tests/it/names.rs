@@ -885,8 +885,14 @@ fn block_grid_size_is_bounded_and_requires_blocks() {
     let parse = |keys: &str| horizon_shader_api::Manifest::parse(&format!("{keys}\n{text}"));
     assert_eq!(parse("blocks = true").unwrap().block_grid_size, [128; 3]);
     assert!(parse("block_grid_size = [192,96,192]").is_err());
-    for dimensions in ["[192,96,192]", "[256,64,256]", "[32,32,32]"] {
-        parse(&format!("blocks = true\nblock_grid_size = {dimensions}")).unwrap();
+    for (dimensions, expected) in [
+        ("[192,96,192]", [192, 96, 192]),
+        ("[256,64,256]", [256, 64, 256]),
+        ("[32,32,32]", [32, 32, 32]),
+        ("[64,96,160]", [64, 96, 160]),
+    ] {
+        let manifest = parse(&format!("blocks = true\nblock_grid_size = {dimensions}")).unwrap();
+        assert_eq!(manifest.block_grid_size, expected);
     }
     for dimensions in [
         "[0,32,32]",
