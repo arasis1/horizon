@@ -2173,6 +2173,43 @@ fn looks_are_read_through_pointers_copies_and_other_files() {
 }
 
 #[test]
+fn shadow_outputs_must_match_the_target_count() {
+    let build = |count: u32| {
+        let manifest = format!(
+            r#"schema = 1
+id = "p"
+name = "P"
+version = "1"
+api = "0.2"
+[[post]]
+file = "post.wgsl"
+[shadow]
+file = "caster.wgsl"
+extra_outputs = {count}
+"#
+        );
+        let caster = "fn shadow(input: ShadowInput) -> ShadowOutput {
+            return ShadowOutput(input.transmission, input.sprite, vec4<f32>(input.tint, 1.0));
+        }";
+        let post = "fn post(input: PostInput) -> vec4<f32> {
+            return textureLoad(horizon_shadow_extra_1, vec2<i32>(0), 0);
+        }";
+        let files = [
+            (MANIFEST, manifest.as_str()),
+            ("post.wgsl", post),
+            ("caster.wgsl", caster),
+        ]
+        .map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec()))
+        .into();
+        Pack::from_files(files).is_ok_and(|p| check(&p).is_ok())
+    };
+    assert!(build(2));
+    for invalid in [0, 1, 3] {
+        assert!(!build(invalid));
+    }
+}
+
+#[test]
 fn terrain_shadow_function_is_checked_in_isolation() {
     let manifest = "schema = 1\nid = \"p\"\nname = \"P\"\nversion = \"1\"\napi = \"0.2\"\n\
                     [[post]]\nfile = \"post.wgsl\"\n[shadow]\nfile = \"caster.wgsl\"\n";

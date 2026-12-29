@@ -278,6 +278,7 @@ pub struct ShadowMap {
     translucent: wgpu::Texture,
     pub translucent_view: wgpu::TextureView,
     pub color_view: wgpu::TextureView,
+    pub extras: Vec<wgpu::TextureView>,
     pub sampler: wgpu::Sampler,
     /// The 1×1 map still holds the zeroes it was made with.
     blank_uncleared: bool,
@@ -335,6 +336,16 @@ impl ShadowMap {
             translucent_view: translucent.create_view(&Default::default()),
             translucent,
             color_view: color.create_view(&Default::default()),
+            extras: (0..settings.map_or(0, |s| s.extra_outputs))
+                .map(|_| {
+                    texture(
+                        "Native shadow output",
+                        SHADOW_COLOR,
+                        wgpu::TextureUsages::empty(),
+                    )
+                    .create_view(&Default::default())
+                })
+                .collect(),
             sampler,
             blank_uncleared: settings.is_none(),
         }
@@ -427,18 +438,25 @@ impl ShadowMap {
             self.translucent.as_image_copy(),
             self.depth.size(),
         );
-        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some(label),
-            timestamp_writes: timing.and_then(|t| t.writes(label)),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &self.color_view,
+        let attachment = |view, clear| {
+            Some(wgpu::RenderPassColorAttachment {
+                view,
                 resolve_target: None,
                 depth_slice: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::WHITE),
+                    load: wgpu::LoadOp::Clear(clear),
                     store: wgpu::StoreOp::Store,
                 },
-            })],
+            })
+        };
+        let mut colors = [attachment(&self.color_view, wgpu::Color::WHITE), None, None];
+        for (slot, view) in colors[1..].iter_mut().zip(&self.extras) {
+            *slot = attachment(view, wgpu::Color::TRANSPARENT);
+        }
+        encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some(label),
+            timestamp_writes: timing.and_then(|t| t.writes(label)),
+            color_attachments: &colors[..1 + self.extras.len()],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &self.translucent_view,
                 depth_ops: Some(wgpu::Operations {
@@ -595,7 +613,7 @@ fn shader_source(
     vertex: Option<&str>,
     materials: &[(u32, u32)],
     grid: Option<&str>,
-    caster: Option<&str>,
+    caster: Option<(&str, bool)>,
 ) -> String {
     let table = super::native_material::layer_table("horizon_sprite_material", materials);
     let (head, displace) = match (grid, vertex) {
@@ -628,13 +646,19 @@ fn shader_source(
         ),
     };
     let coverage = match caster {
-        Some(source) => {
+        Some((source, extra_outputs)) => {
             let ids = if grid.is_none() && vertex.is_none() {
                 table.as_str()
             } else {
                 ""
             };
-            format!("{ids}{source}{PACK_COVERAGE}")
+            let output = if extra_outputs {
+                "horizon_caster_ShadowOutput"
+            } else {
+                "@location(0) vec4<f32>"
+            };
+            let entries = PACK_COVERAGE.replace("@location(0) vec4<f32>", output);
+            format!("{ids}{source}{entries}")
         }
         None => ENGINE_COVERAGE.to_owned(),
     };
@@ -666,7 +690,9 @@ impl NativeShadow {
             vertex.map(|s| s.source.as_str()),
             shape.sprite_materials,
             grid.as_ref().map(|g| g.material.source.as_str()),
-            settings.1,
+            settings
+                .1
+                .map(|source| (source, !frame.shadow_map.extras.is_empty())),
         );
         // The vertex stage's call (`DISPLACE_PACK`) passes `shaded_tint` where its input has it.
         let shaded = vertex.is_some_and(horizon_shader_api::check::CheckedStage::shaded_tint);
@@ -759,11 +785,13 @@ impl NativeShadow {
                     step_mode: wgpu::VertexStepMode::Instance,
                     attributes: &instance_attributes,
                 };
-                let color_target = [Some(wgpu::ColorTargetState {
+                let target = Some(wgpu::ColorTargetState {
                     format: SHADOW_COLOR,
                     blend: None,
                     write_mask: wgpu::ColorWrites::ALL,
-                })];
+                });
+                let targets = [target.clone(), target.clone(), target];
+                let color_target = &targets[..1 + frame.shadow_map.extras.len()];
                 let pipeline_with = |layout: &wgpu::PipelineLayout,
                                      vertex: &str,
                                      buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
@@ -812,7 +840,7 @@ impl NativeShadow {
                             module: &module,
                             entry_point: Some(fragment),
                             compilation_options: options,
-                            targets: if translucent { &color_target } else { &[] },
+                            targets: if translucent { color_target } else { &[] },
                         }),
                         multiview_mask: None,
                         cache: None,
@@ -1233,7 +1261,7 @@ mod tests {
                 None,
                 &materials,
                 Some(&stage.source),
-                source,
+                source.map(|source| (source, false)),
             );
             let module = naga::front::wgsl::parse_str(&text)
                 .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&text)));

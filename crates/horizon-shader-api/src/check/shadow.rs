@@ -24,8 +24,21 @@ const ENTRY: &str = "
 }
 ";
 
-pub(super) fn checked(source: &str) -> Result<String, String> {
-    let text = format!("{INPUT}{source}\n{ENTRY}");
+pub(super) fn checked(source: &str, count: u32) -> Result<String, String> {
+    let mut output = String::new();
+    let mut entry = ENTRY.to_owned();
+    if count > 0 {
+        output.push_str("struct ShadowOutput { @location(0) transmission: vec4<f32>,");
+        for index in 0..count {
+            output.push_str(&format!(
+                "@location({}) extra_{index}: vec4<f32>,",
+                index + 1
+            ));
+        }
+        output.push_str("}\n");
+        entry = entry.replace("@location(0) vec4<f32>", "ShadowOutput");
+    }
+    let text = format!("{output}{INPUT}{source}\n{entry}");
     let module = naga::front::wgsl::parse_str(&text).map_err(|e| e.emit_to_string(&text))?;
     if module.entry_points.len() != 1
         || !module.global_variables.is_empty()
@@ -34,11 +47,9 @@ pub(super) fn checked(source: &str) -> Result<String, String> {
         || module.functions.len() != 1
         || super::names(&module)
             .iter()
-            .any(|n| n != "ShadowInput" && n != "shadow")
+            .any(|n| n != "ShadowInput" && n != "shadow" && !(count > 0 && n == "ShadowOutput"))
     {
-        return Err(
-            "a shadow file declares only fn shadow(input: ShadowInput) -> vec4<f32>".into(),
-        );
+        return Err("a shadow file declares only the shadow function".into());
     }
     if module
         .functions
@@ -52,14 +63,14 @@ pub(super) fn checked(source: &str) -> Result<String, String> {
         .map_err(|e| e.emit_to_string(&text))?;
     translate_backends(&module, &info)?;
     // Keep the two stage names private when joined to the vertex or material source.
-    let original = format!("{INPUT}{source}\n");
+    let original = format!("{output}{INPUT}{source}\n");
     let mut joined = String::with_capacity(original.len());
     let mut start = 0;
     for (at, name) in identifiers(&original) {
         if name.starts_with("horizon_") {
             return Err("names starting with horizon_ are Horizon's".into());
         }
-        if matches!(name, "shadow" | "ShadowInput") {
+        if matches!(name, "shadow" | "ShadowInput" | "ShadowOutput") {
             joined.push_str(&original[start..at]);
             joined.push_str("horizon_caster_");
             start = at;
