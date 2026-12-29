@@ -110,7 +110,7 @@ fn horizon_caster_input(in: HorizonShadowOut, translucent: bool) -> horizon_cast
     let alpha = select(min(sprite.a, 0.99), 1.0, in.fluid != 0u);
     let transmission = vec4(horizon_line_in(sprite.rgb * in.tint), alpha);
     return horizon_caster_ShadowInput(sprite, in.tint, in.uv, horizon_sprite_material(layer),
-        translucent, in.fluid != 0u, covered, transmission);
+        translucent, in.fluid != 0u, covered, transmission, frame.time);
 }
 fn horizon_shadow_cutout(in: HorizonShadowOut) {
     _ = horizon_caster_shadow(horizon_caster_input(in, false));
@@ -674,7 +674,16 @@ impl NativeShadow {
         let staged = vertex.is_some();
         let module = naga::front::wgsl::parse_str(&text)
             .map_err(|e| format!("shadow pass: {}", e.emit_to_string(&text)))?;
+        // Resolve the private copy independently of overrides in vertex and material stages.
+        let caster_values: Vec<_> = constants
+            .iter()
+            .map(|(name, value)| (format!("horizon_caster_{name}"), *value))
+            .collect();
         let mut constants = super::native_post::present_constants(&module, constants);
+        constants.extend(super::native_post::present_constants(
+            &module,
+            &caster_values,
+        ));
         constants.extend([
             ("horizon_terrain_SPRITE_ARRAYS", shape.sprites[0]),
             ("horizon_terrain_SPRITE_SPLIT", shape.sprites[1]),
@@ -695,7 +704,7 @@ impl NativeShadow {
                 // The frame alone, and under `[displacement]` the height maps its grid moves by.
                 let frame_entry = wgpu::BindGroupLayoutEntry {
                     binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                     ty: wgpu::BindingType::Buffer {
                         ty: wgpu::BufferBindingType::Uniform,
                         has_dynamic_offset: false,

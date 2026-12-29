@@ -2173,6 +2173,48 @@ fn looks_are_read_through_pointers_copies_and_other_files() {
 }
 
 #[test]
+fn shadow_helpers_can_use_the_clock_and_a_shadow_only_option() {
+    let manifest = r#"schema = 1
+id = "p"
+name = "P"
+version = "1"
+api = "0.2"
+[[post]]
+file = "post.wgsl"
+[shadow]
+file = "caster.wgsl"
+[[options]]
+id = "cutoff"
+name = "Cutoff"
+type = "float"
+default = 0.5
+min = 0.0
+max = 1.0
+"#;
+    let build = |source: &str| {
+        let files = [
+            (MANIFEST, manifest),
+            ("post.wgsl", POST),
+            ("caster.wgsl", source),
+        ]
+        .map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec()))
+        .into();
+        check(&Pack::from_files(files).unwrap())
+    };
+    let source = "override cutoff: f32;
+        fn keep(t: f32) -> bool { return fract(t) >= cutoff; }
+        fn shadow(input: ShadowInput) -> vec4<f32> {
+            if !keep(input.time) { discard; }
+            return input.transmission;
+        }";
+    let joined = build(source).unwrap().shadow_source.unwrap();
+    assert!(joined.contains("horizon_caster_keep"));
+    assert!(joined.contains("horizon_caster_cutoff"));
+    assert!(build(&source.replace("cutoff", "missing")).is_err());
+    assert!(build(&source.replace("override", "@id(0) override")).is_err());
+}
+
+#[test]
 fn terrain_shadow_function_is_checked_in_isolation() {
     let manifest = "schema = 1\nid = \"p\"\nname = \"P\"\nversion = \"1\"\napi = \"0.2\"\n\
                     [[post]]\nfile = \"post.wgsl\"\n[shadow]\nfile = \"caster.wgsl\"\n";
