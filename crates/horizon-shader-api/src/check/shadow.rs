@@ -29,6 +29,16 @@ pub(super) fn checked(
 ) -> Result<(String, Vec<String>), String> {
     let text = format!("{INPUT}{source}\n{ENTRY}");
     let module = naga::front::wgsl::parse_str(&text).map_err(|e| e.emit_to_string(&text))?;
+    // Check before lowering can fold a zero constructor into a constant.
+    for (at, name) in crate::stages::scan_identifiers(source, false) {
+        if name == "ShadowInput"
+            && source[crate::stages::skip_trivia(source, at + name.len())..].starts_with('(')
+        {
+            return Err(
+                "ShadowInput is Horizon's and may gain fields; read it, don't construct it".into(),
+            );
+        }
+    }
     if module.entry_points.len() != 1
         || !module.global_variables.is_empty()
         || module.overrides.iter().any(|(_, o)| o.id.is_some())
