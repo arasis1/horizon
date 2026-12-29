@@ -840,6 +840,8 @@ Entity shadows and which displaced grid owns a point stay with the renderer.
 `ShadowInput` provides `sprite` (sampled RGBA), `tint` (vertex RGB), `uv` (sprite coordinates), `material`
 (the pack's u32 material ID or zero), `translucent` and `fluid` (bool), `covered` (the engine's usual coverage,
 including forced opaque leaves and solid materials), and `transmission` (the usual shadow colour).
+`sprite.rgb` and `tint` are in vanilla's gamma. The engine decodes their product with a power of 2.2
+to obtain `transmission.rgb`. Return linear RGB. Alpha needs no colour conversion.
 The function has no frame, shared files, options, globals, additional functions or resource bindings.
 Omit `file` for the engine rules. Older 0.2 builds reject the key.
 
