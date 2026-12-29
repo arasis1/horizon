@@ -748,9 +748,25 @@ pub const VERTEX_INPUT: Struct = Struct {
         ao: "f32" = "As `MaterialInput.ao`, at this corner.",
         face: "u32" = "As `MaterialInput.face`.",
         fluid: "u32" = "As `MaterialInput.fluid`: 0 not a fluid, 1 water, 2 lava.",
-        translucent: "bool" = "Whether this is the translucent terrain pass, including when drawing its shadow. True for stained glass and ice as well as water.",
     },
 };
+
+/// The pass is available with a vertex hook. Keep the plain 0.2 prelude byte-for-byte.
+pub const VERTEX_TRANSLUCENT: Field = Field {
+    name: "translucent",
+    ty: "bool",
+    doc: "With `[vertex]`, whether this is the translucent terrain pass, including when drawing its shadow. True for stained glass and ice as well as water.",
+};
+
+pub fn vertex_input(shaded_tint: bool, vertex: bool) -> String {
+    let mut out = shaded(&VERTEX_INPUT, shaded_tint);
+    if vertex {
+        out.truncate(out.len() - 2);
+        let f = VERTEX_TRANSLUCENT;
+        out += &format!("    {}: {},\n}}\n", f.name, f.ty);
+    }
+    out
+}
 
 /// The weather stage's input: one point of a rain or snow streak.
 pub const WEATHER_INPUT: Struct = Struct {
