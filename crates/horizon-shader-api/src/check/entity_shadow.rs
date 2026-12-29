@@ -53,6 +53,11 @@ pub(super) fn checked(source: &str) -> Result<String, String> {
     let mut joined = String::with_capacity(original.len());
     let mut start = 0;
     for (at, name) in identifiers(&original) {
+        // An alias of a named input can disappear from Naga's types but survive in
+        // the source joined to the engine's Frame declaration.
+        if name == "alias" {
+            return Err("a shadow file cannot declare aliases".into());
+        }
         if name.starts_with("horizon_") {
             return Err("names starting with horizon_ are Horizon's".into());
         }

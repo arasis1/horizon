@@ -2190,7 +2190,10 @@ fn entity_shadow_function_is_checked_in_isolation() {
         return input.covered && input.sprite.a * input.alpha > 0.7;
     }";
     assert!(build(good).unwrap().entity_shadow_source.is_some());
+    assert!(build(&format!("// alias Frame = f32;\n{good}")).is_ok());
     for bad in [
+        format!("alias Frame = f32;\n{good}"),
+        format!("alias Frame = EntityShadowInput;\n{good}"),
         good.replace("entity_shadow(", "wrong("),
         good.replace("bool", "vec3<f32>"),
         format!("@group(0) @binding(0) var t: texture_2d<f32>;\n{good}"),
