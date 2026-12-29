@@ -391,6 +391,12 @@ uniform! {
         /// this field.
         has_float_atomics: u32,
         @pad float_atomics_padding: [u32; 2],
+        /// Camera position minus the view entity's eye position in world axes, in blocks.
+        /// Declared when a pack names `camera_minus_eye` or `cloud_height`.
+        camera_minus_eye: [f32; 3],
+        /// The dimension's cloud height at the camera, in blocks, even without visible clouds.
+        /// Declared when a pack names `camera_minus_eye` or `cloud_height`.
+        cloud_height: f32,
     }
 }
 
@@ -417,6 +423,8 @@ pub struct OptionalFrameFields {
     /// `has_float_atomics` (`FLOAT_ATOMICS_FIELDS`), when the pack declares an `atomic<f32>`
     /// buffer.
     pub float_atomics: bool,
+    /// Camera-relative references for positioning effects.
+    pub camera_references: bool,
 }
 
 impl Frame {
@@ -474,6 +482,8 @@ impl Frame {
     /// Where `has_float_atomics` is: in what was padding after `biome_key`, so the uploaded
     /// struct keeps its size.
     pub const FLOAT_ATOMICS_FIELDS: std::ops::Range<usize> = 102..103;
+    /// Eye offset and cloud height share one aligned slot.
+    pub const CAMERA_REFERENCE_FIELDS: std::ops::Range<usize> = 103..105;
 
     /// The fields the prelude declares, by index, for a pack that asks for the scene
     /// (`[ray_tracing]`) or not, keeps resources (`[[resource]]`) or not, and whose files name
@@ -499,6 +509,7 @@ impl Frame {
             selection,
             biome_key,
             float_atomics,
+            camera_references,
         } = optional;
         let skipped = |i: usize| {
             (!ray_tracing && Self::RAY_FIELDS.contains(&i))
@@ -516,6 +527,7 @@ impl Frame {
                 || (!selection && Self::SELECTION_FIELDS.contains(&i))
                 || (!biome_key && Self::BIOME_KEY_FIELDS.contains(&i))
                 || (!float_atomics && Self::FLOAT_ATOMICS_FIELDS.contains(&i))
+                || (!camera_references && Self::CAMERA_REFERENCE_FIELDS.contains(&i))
         };
         (0..Self::WGSL.fields.len())
             .filter(|&i| !skipped(i))
@@ -924,7 +936,7 @@ mod tests {
     #[test]
     fn frame_fields_carry_their_docs() {
         let wgsl = Frame::WGSL;
-        assert_eq!(wgsl.fields.len(), 103);
+        assert_eq!(wgsl.fields.len(), 105);
         assert!(wgsl.fields.iter().all(|f| !f.doc.trim().is_empty()));
         // `luminance` is a `vec3`, on the next 16 bytes, the epochs after it, then the fog's
         // two pairs and the moon's phase and day count, to the end of the next 16; the full
@@ -933,16 +945,16 @@ mod tests {
         // on the next 32, the dynamic light list and count on 272 more, `boss_battle` on the
         // 16 after that, the player state fields on the next 80, the held item on the next
         // 16, and the selection position and material on the next 32, followed by the 16 of the biome
-        // key and `has_float_atomics`.
+        // key and `has_float_atomics`, then 16 for the eye offset and cloud height.
         let size = std::mem::size_of::<Frame>();
-        assert_eq!(size, 1376);
+        assert_eq!(size, 1392);
         assert_eq!(
             Frame::OFFSETS[55..],
             [
                 784, 796, 800, 804, 808, 816, 824, 828, 832, 844, 848, 856, 864, 876, 880, 892,
                 896, 900, 904, 912, 924, 928, 944, 1200, 1216, 1232, 1236, 1240, 1244, 1248, 1252,
                 1256, 1260, 1264, 1268, 1272, 1276, 1280, 1284, 1288, 1292, 1296, 1300, 1312, 1328,
-                1344, 1360, 1364
+                1344, 1360, 1364, 1376, 1388
             ]
         );
         // The scene's two fields are only a `[ray_tracing]` pack's, the epochs only a
