@@ -2203,7 +2203,9 @@ extra_outputs = {count}
         .into();
         Pack::from_files(files)
     };
-    let error = build(3).err().expect("manifest must reject a third output");
+    let Err(error) = build(3) else {
+        panic!("manifest must reject a third output");
+    };
     assert!(error.contains("accepts 0..=2"), "{error}");
     assert!(check(&build(2).unwrap()).is_ok());
     for invalid in [0, 1] {
