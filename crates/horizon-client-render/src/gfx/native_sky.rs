@@ -211,7 +211,7 @@ impl Small {
 }
 
 /// terrain.wgsl's sky with every name it declares (and `globals`) prefixed.
-fn vanilla_sky() -> String {
+pub(super) fn vanilla_sky() -> String {
     let text = [
         super::wgsl_prefix::HDR_LIGHT,
         section(TERRAIN, "struct Globals {", "@group(0) @binding(1)"),
