@@ -2000,6 +2000,7 @@ impl StageKind {
                 | StageKind::BeforeWorld
         );
         self.prelude_rays(
+            false,
             tracing,
             rays,
             false,
@@ -2050,6 +2051,7 @@ impl StageKind {
     /// and this stage names one of `STEP_NAMES`, so it gets `trace_step` and its names.
     fn prelude_rays(
         self,
+        vertex: bool,
         tracing: Tracing,
         rays: bool,
         kept: bool,
@@ -2095,19 +2097,23 @@ impl StageKind {
             out += &crate::kept::reasons_wgsl();
         }
         let terrain = self.terrain();
-        out += &crate::inputs::declared(
-            self.input(),
-            entity_material,
-            light_source,
-            lit,
-            shaded && terrain,
-        );
+        if self == StageKind::Vertex {
+            out += &crate::inputs::vertex_input(shaded, vertex);
+        } else {
+            out += &crate::inputs::declared(
+                self.input(),
+                entity_material,
+                light_source,
+                lit,
+                shaded && terrain,
+            );
+        }
         if matches!(self, StageKind::Material | StageKind::Entity) {
             out += &SURFACE.wgsl();
         }
         if self == StageKind::Material {
             // The vertex stage's file joins the material's module (`compose`).
-            out += &crate::inputs::shaded(&VERTEX_INPUT, shaded);
+            out += &crate::inputs::vertex_input(shaded, vertex);
             out += &DISPLACEMENT_INPUT.wgsl();
         }
         for r in self.resources() {
@@ -2291,6 +2297,8 @@ pub const POST_ALBEDO_BINDING: u32 = 12;
 /// The frontmost translucent terrain's surface in post and compute stages under `[material]
 /// translucent_surface`, past the LabPBR maps' 82 and 83 (binding 12 is `scene_albedo`'s).
 pub const POST_TRANSLUCENT_SURFACE_BINDING: u32 = 84;
+/// The nearest translucent caster's untinted sprite under `[shadow] sprite`.
+pub const POST_SHADOW_SPRITE_BINDING: u32 = 87;
 /// First pack-written extra translucent shadow output.
 pub const POST_SHADOW_EXTRA_BINDING: u32 = 88;
 /// Where the first-person hand drew in post and compute stages under `[entity] hand = "scene"`.
@@ -2994,8 +3002,10 @@ pub(crate) fn compose_traced(
             ],
         ),
         held_item: files_name(pack, &["held_item"]),
+        held_light: files_name(pack, &["held_light"]),
         selection: files_name(pack, &["selected_block", "selected_block_material"]),
         biome_key: !pack.manifest.biomes.is_empty(),
+        camera_references: files_name(pack, &["camera_minus_eye", "cloud_height"]),
         float_atomics: (m.kept.resources.iter()).any(crate::kept::Resource::is_float_atomic),
     };
     let lit = names_lit_tint(pack);
@@ -3016,6 +3026,7 @@ pub(crate) fn compose_traced(
             step,
         );
     let mut prelude = kind.prelude_rays(
+        m.vertex.is_some(),
         tracing,
         rays,
         kept,
@@ -3044,6 +3055,11 @@ pub(crate) fn compose_traced(
             let binding = POST_SHADOW_EXTRA_BINDING + index;
             prelude += &format!(
                 "@group({GROUP}) @binding({binding}) var horizon_shadow_extra_{index}: texture_2d<f32>;\n"
+            );
+        }
+        if m.shadow.as_ref().is_some_and(|s| s.sprite) {
+            prelude += &format!(
+                "@group({GROUP}) @binding({POST_SHADOW_SPRITE_BINDING}) var horizon_shadow_sprite: texture_2d<f32>;\n"
             );
         }
         if m.post_opaque {
@@ -3106,7 +3122,13 @@ pub(crate) fn compose_traced(
         let material = entity_material_entries(&lit, entity_material.then_some(", 0u"));
         light_source_entries(&material, stub)
     };
-    if kind == StageKind::Material && m.displacement.is_some() {
+    if kind == StageKind::Vertex && m.vertex.is_some() {
+        // The checker packs the pass into a spare flag. The renderer specializes it.
+        let vertex = kind
+            .entries()
+            .replace(SHADED_TINT_ARGUMENT, "@shaded_tint@, (flags & 8u) != 0u");
+        push("<entries>", &entries(&vertex));
+    } else if kind == StageKind::Material && m.displacement.is_some() {
         push(
             "<entries>",
             &(entries(kind.entries()) + DISPLACEMENT_ENTRIES),
