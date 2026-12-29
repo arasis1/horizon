@@ -779,12 +779,25 @@ pub const VERTEX_TRANSLUCENT: Field = Field {
     doc: "With `[vertex]`, whether this is the translucent terrain pass, including when drawing its shadow. True for stained glass and ice as well as water.",
 };
 
+/// Midpoint in the same coordinates as the vertex UV. The third component marks availability.
+pub const VERTEX_QUAD_UV: Field = Field {
+    name: "quad_uv_center",
+    ty: "vec3<f32>",
+    doc: "With `[vertex]`, xy is the average of the four original corner UVs, in the units of `uv`, and z is 1 when known. Available for solid terrain drawn from section pages and displacement grids, including their shadows. Direct vertex-buffer draws (including translucent terrain) have z = 0 and xy = 0. Test z before using xy.",
+};
+
 pub fn vertex_input(shaded_tint: bool, vertex: bool) -> String {
+    vertex_input_with_uv(shaded_tint, vertex, false)
+}
+
+pub(crate) fn vertex_input_with_uv(shaded_tint: bool, vertex: bool, quad_uv: bool) -> String {
     let mut out = shaded(&VERTEX_INPUT, shaded_tint);
     if vertex {
         out.truncate(out.len() - 2);
-        let f = VERTEX_TRANSLUCENT;
-        out += &format!("    {}: {},\n}}\n", f.name, f.ty);
+        for f in std::iter::once(VERTEX_TRANSLUCENT).chain(quad_uv.then_some(VERTEX_QUAD_UV)) {
+            out += &format!("    {}: {},\n", f.name, f.ty);
+        }
+        out += "}\n";
     }
     out
 }

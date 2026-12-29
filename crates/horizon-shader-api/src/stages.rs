@@ -2001,6 +2001,7 @@ impl StageKind {
         );
         self.prelude_rays(
             false,
+            false,
             tracing,
             rays,
             false,
@@ -2052,6 +2053,7 @@ impl StageKind {
     fn prelude_rays(
         self,
         vertex: bool,
+        quad_uv: bool,
         tracing: Tracing,
         rays: bool,
         kept: bool,
@@ -2098,7 +2100,7 @@ impl StageKind {
         }
         let terrain = self.terrain();
         if self == StageKind::Vertex {
-            out += &crate::inputs::vertex_input(shaded, vertex);
+            out += &crate::inputs::vertex_input_with_uv(shaded, vertex, quad_uv);
         } else {
             out += &crate::inputs::declared(
                 self.input(),
@@ -2113,7 +2115,7 @@ impl StageKind {
         }
         if self == StageKind::Material {
             // The vertex stage's file joins the material's module (`compose`).
-            out += &crate::inputs::vertex_input(shaded, vertex);
+            out += &crate::inputs::vertex_input_with_uv(shaded, vertex, quad_uv);
             out += &DISPLACEMENT_INPUT.wgsl();
         }
         for r in self.resources() {
@@ -3023,8 +3025,10 @@ pub(crate) fn compose_traced(
             &compose_traced(pack, kind, file, at, Build::default()).text,
             step,
         );
+    let quad_uv = m.vertex.is_some() && files_name(pack, &["quad_uv_center"]);
     let mut prelude = kind.prelude_rays(
         m.vertex.is_some(),
+        quad_uv,
         tracing,
         rays,
         kept,
@@ -3116,9 +3120,12 @@ pub(crate) fn compose_traced(
     };
     if kind == StageKind::Vertex && m.vertex.is_some() {
         // The checker packs the pass into a spare flag. The renderer specializes it.
-        let vertex = kind
-            .entries()
-            .replace(SHADED_TINT_ARGUMENT, "@shaded_tint@, (flags & 8u) != 0u");
+        let args = if quad_uv {
+            "@shaded_tint@, (flags & 8u) != 0u, vec3<f32>(0.0)"
+        } else {
+            "@shaded_tint@, (flags & 8u) != 0u"
+        };
+        let vertex = kind.entries().replace(SHADED_TINT_ARGUMENT, args);
         push("<entries>", &entries(&vertex));
     } else if kind == StageKind::Material && m.displacement.is_some() {
         push(
