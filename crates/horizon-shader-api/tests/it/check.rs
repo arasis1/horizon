@@ -2195,6 +2195,50 @@ fn looks_are_read_through_pointers_copies_and_other_files() {
 }
 
 #[test]
+fn shadow_helpers_with_unicode_names_do_not_collide_with_vertex_helpers() {
+    let manifest = r#"schema = 1
+id = "p"
+name = "P"
+version = "1"
+api = "0.2"
+[material]
+file = "material.wgsl"
+[vertex]
+file = "vertex.wgsl"
+[shadow]
+file = "caster.wgsl"
+"#;
+    for name in ["lumière", "日光", "a\u{301}", "_빛2"] {
+        let helper = format!("fn {name}(v: f32) -> f32 {{ return v; }}");
+        let vertex = format!(
+            "{helper} fn vertex(i: VertexInput) -> vec3f {{ return i.position * {name}(1.0); }}"
+        );
+        let caster = format!(
+            "{helper} fn shadow(i: ShadowInput) -> vec4f {{ return i.transmission * {name}(1.0); }}"
+        );
+        let files = [
+            (MANIFEST, manifest),
+            (
+                "material.wgsl",
+                "fn material(i: MaterialInput) -> Surface { return Surface(i.albedo); }",
+            ),
+            ("vertex.wgsl", &vertex),
+            ("caster.wgsl", &caster),
+        ]
+        .map(|(file, text)| (file.to_owned(), text.as_bytes().to_vec()))
+        .into();
+        let report = check(&Pack::from_files(files).unwrap()).unwrap();
+        let stage = report
+            .stages
+            .iter()
+            .find(|s| s.kind == StageKind::Vertex)
+            .unwrap();
+        let joined = format!("{}\n{}", stage.source, report.shadow_source.unwrap());
+        naga::front::wgsl::parse_str(&joined).unwrap_or_else(|err| panic!("{name}: {err}"));
+    }
+}
+
+#[test]
 fn shadow_helpers_can_use_the_clock_and_a_shadow_only_option() {
     let manifest = r#"schema = 1
 id = "p"
