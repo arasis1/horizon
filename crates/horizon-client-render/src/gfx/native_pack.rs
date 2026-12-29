@@ -727,7 +727,7 @@ impl NativePack {
                 let scale = report.manifest.sky.as_ref().and_then(|s| s.scale);
                 NativeSky::new(
                     device,
-                    globals,
+                    (if end_sky { terrain.entities } else { globals }, end_sky),
                     (&frame, kept),
                     stage,
                     constants,
