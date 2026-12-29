@@ -740,6 +740,9 @@ fn block_center_is_opt_in_and_shared_with_the_material() {
         let report = check(&Pack::from_files(files.clone()).unwrap()).unwrap();
         for kind in [StageKind::Vertex, StageKind::Material] {
             let stage = report.stages.iter().find(|s| s.kind == kind).unwrap();
+            if kind == StageKind::Vertex {
+                assert_eq!(stage.reads_looks(), enabled);
+            }
             assert_eq!(
                 horizon_shader_api::stages::has_owner_input(&stage.source),
                 enabled

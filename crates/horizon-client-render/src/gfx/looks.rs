@@ -90,7 +90,7 @@ pub fn decide(pack: bool, switch: bool, storage: bool) -> Result<bool, String> {
     if pack && !storage {
         return Err(
             "the device's vertex stage reads no storage buffers, which the terrain's \
-                    `tint`, `shade`, `ao` and `face` need (`shaded_tint` and `emission` don't)"
+                    `tint`, `shade`, `ao`, `face` and `block_center` need (`shaded_tint` and `emission` don't)"
                 .into(),
         );
     }
