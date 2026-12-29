@@ -25,6 +25,7 @@ use std::fmt;
 
 mod budget;
 mod entity_shadow;
+mod shadow;
 
 /// naga expressions a stage may hold, over all its functions: a traced material stage holds
 /// about 21 000 with the `[ray_tracing]` prelude counted in.
@@ -412,6 +413,8 @@ pub struct Report {
     pub reflection: Option<crate::manifest::Reflection>,
     /// The manifest's `[shadow]`.
     pub shadow: Option<crate::manifest::Shadow>,
+    /// Validated, self-contained terrain shadow function and input declaration.
+    pub shadow_source: Option<String>,
     /// Validated entity caster function and input.
     pub entity_shadow_source: Option<String>,
     /// Whether Horizon fogs the material's colour: not under `[frame] fog = "pack"`.
@@ -567,6 +570,19 @@ fn check_pack(
         .chain(m.tonemap.iter().map(|s| (StageKind::Tonemap, s, None)))
         .chain(m.entity.iter().map(|s| (StageKind::Entity, s, None)));
     let (mut checked, mut problems) = (Vec::new(), Vec::new());
+    let shadow_source = m
+        .shadow
+        .as_ref()
+        .and_then(|s| s.file.as_deref())
+        .and_then(
+            |file| match shadow::checked(pack.source(file).unwrap_or_default()) {
+                Ok(source) => Some(source),
+                Err(why) => {
+                    problems.push(problem(file, why));
+                    None
+                }
+            },
+        );
     let entity_shadow_source = m
         .shadow
         .as_ref()
@@ -687,6 +703,7 @@ fn check_pack(
             textures,
             reflection: m.reflection.clone(),
             shadow: m.shadow.clone(),
+            shadow_source,
             entity_shadow_source,
             material_fog: m.fog == crate::Fog::Engine,
             manifest,
