@@ -407,6 +407,46 @@ mod section_mesh_tests {
     }
 
     #[test]
+    fn owner_marks_only_new_model_and_fluid_quads_at_section_edges() {
+        let look = QuadLook([0x25234567, 0xabcdef01]);
+        for x in [0, 15] {
+            let cell = [x, 1, 0];
+            let corner = |dx, y, z| {
+                TerrainVertex::new([x as f32 + dx, y, z], [0.; 2], 5, 0xff123456, 0x8070)
+            };
+            // Offset cross plane extends outside the block. The fluid cap and
+            // its back face share the model's owner but have a different bias.
+            let plant = [
+                corner(-0.2, 1., 0.),
+                corner(0.8, 1., 1.),
+                corner(0.8, 2., 1.),
+                corner(-0.2, 2., 0.),
+            ];
+            let cap = [
+                corner(0., 2., 0.),
+                corner(1., 2., 0.),
+                corner(1., 2., 1.),
+                corner(0., 2., 1.),
+            ];
+            let mut mesh = SectionMesh::default();
+            mesh.solid.extend(cap);
+            mesh.solid.extend(plant);
+            mesh.solid_looks.extend([look; 2]);
+            mesh.translucent.extend(cap);
+            mesh.translucent.extend(cap.into_iter().rev());
+            mesh.translucent_looks.extend([look; 2]);
+            let before = bytemuck::cast_slice::<_, u8>(&mesh.solid).to_vec();
+            mesh.mark_owners([4, 0], cell);
+            assert_eq!(bytemuck::cast_slice::<_, u8>(&mesh.solid), before);
+            assert_eq!(mesh.solid_looks[0], look);
+            assert_eq!(mesh.solid_looks[1].0, [0x65234567, 0xabcdef01]);
+            for fluid in mesh.translucent_looks {
+                assert_eq!(fluid.0, [0xa5234567, 0xabcdef01]);
+            }
+        }
+    }
+
+    #[test]
     fn compute_bounds_empty_solid_and_translucent() {
         let mut mesh = SectionMesh::default();
         assert_eq!(mesh.compute_bounds(), None);

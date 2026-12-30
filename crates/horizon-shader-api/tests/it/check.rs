@@ -732,6 +732,7 @@ fn block_center_is_opt_in_and_shared_with_the_material() {
         ("i.position /* block_center: vec4<f32> */", false),
         ("i.position // block_center: vec4<f32>\n", false),
         ("i.position + i.block_center.xyz * i.block_center.w", true),
+        ("i.position", false),
     ] {
         files.insert(
             "corner.wgsl".into(),

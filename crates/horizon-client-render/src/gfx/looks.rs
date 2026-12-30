@@ -416,7 +416,11 @@ mod tests {
         let layout = packed::place(&records, &quads);
         assert!(!layout.is_empty());
         let looks: Vec<QuadLook> = (0..quads.len() as u32)
-            .map(|q| QuadLook([0x0400_0000 | q, 0x8040_2010 + q]))
+            .map(|q| {
+                // Exercise both owner selectors and unavailable records across page growth.
+                let owner = (q % 3) << 30;
+                QuadLook([owner | 0x0400_0000 | q, 0x8040_2010 + q])
+            })
             .collect();
         // Record r stands for quad r, which is what puts quad r's look at slot r.
         for (r, quad) in quads.iter().enumerate() {

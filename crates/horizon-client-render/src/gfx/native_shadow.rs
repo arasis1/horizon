@@ -1246,6 +1246,62 @@ mod tests {
     }
 
     #[test]
+    fn owner_input_reaches_plain_and_grid_shadow_vertices() {
+        use horizon_shader_api::{MANIFEST, Pack, StageKind, check};
+        let manifest = "schema=1\nid=\"t\"\nname=\"T\"\nversion=\"1\"\napi=\"0.2\"\n\
+            [vertex]\nfile=\"v.wgsl\"\n[material]\nfile=\"m.wgsl\"\n[displacement]\n";
+        let vertex = "fn vertex(i: VertexInput) -> vec3f {
+            return i.position + i.block_center.xyz * i.block_center.w;
+        }";
+        let material = "fn material(i: MaterialInput) -> Surface { return Surface(i.albedo); }
+            fn displacement(i: DisplacementInput) -> f32 { return i.height * 0.125; }";
+        let files = [
+            (MANIFEST, manifest),
+            ("v.wgsl", vertex),
+            ("m.wgsl", material),
+        ]
+        .map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec()))
+        .into();
+        let report = check(&Pack::from_files(files).unwrap()).unwrap();
+        let stage = |kind| {
+            report
+                .stages
+                .iter()
+                .find(|s| s.kind == kind)
+                .unwrap()
+                .source
+                .as_str()
+        };
+        for grid in [None, Some(stage(StageKind::Material))] {
+            let text = shader_source(
+                &(shadow_solid(&[], &[]) + crate::gfx::looks::LOOK_WGSL),
+                Some(stage(StageKind::Vertex)),
+                &[],
+                grid,
+                None,
+            );
+            let text = horizon_shader_api::stages::shaded_entries(&text, false);
+            let module = naga::front::wgsl::parse_str(&text)
+                .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&text)));
+            naga::valid::Validator::new(
+                naga::valid::ValidationFlags::all(),
+                naga::valid::Capabilities::all(),
+            )
+            .validate(&module)
+            .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&text)));
+            assert!(text.contains("return horizon_owner_at(sum, current, horizon_look(slot))"));
+            // Direct buffers have no other corners to verify an owner against.
+            for index in ["vertex", "index"] {
+                assert!(text.contains(&format!("{index} & 3u, vec4<f32>(0.0)")));
+            }
+            assert_eq!(text.matches("horizon_quad_center(vertex,").count(), 2);
+            if grid.is_some() {
+                assert!(text.contains("horizon_owner_at(q.c0.position"));
+            }
+        }
+    }
+
+    #[test]
     fn the_shadow_shader_with_the_displaced_grid_validates() {
         use horizon_shader_api::{MANIFEST, Pack, StageKind, check};
         let manifest = "schema = 1\nid = \"t\"\nname = \"T\"\nversion = \"1\"\napi = \"0.2\"\n\
