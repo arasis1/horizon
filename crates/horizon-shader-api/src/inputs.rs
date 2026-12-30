@@ -779,6 +779,12 @@ pub const VERTEX_TRANSLUCENT: Field = Field {
     doc: "With `[vertex]`, whether this is the translucent terrain pass, including when drawing its shadow. True for stained glass and ice as well as water.",
 };
 
+pub const SECTION_VISIBILITY: Field = Field {
+    name: "section_visibility",
+    ty: "f32",
+    doc: "With `[vertex]`, the section's fade-in progress, 0..1, before the near-camera adjustment. 1 where no section is fading. The renderer still applies the usual fade.",
+};
+
 /// Normalized block or fluid light emission, independent of received light.
 pub const VERTEX_BLOCK_EMISSION: Field = Field {
     name: "block_emission",
@@ -798,7 +804,8 @@ pub(crate) fn vertex_input_with_emission(
     let mut out = shaded(&VERTEX_INPUT, shaded_tint);
     if vertex {
         out.truncate(out.len() - 2);
-        for f in std::iter::once(VERTEX_TRANSLUCENT)
+        for f in [VERTEX_TRANSLUCENT, SECTION_VISIBILITY]
+            .into_iter()
             .chain(block_emission.then_some(VERTEX_BLOCK_EMISSION))
         {
             out += &format!("    {}: {},\n", f.name, f.ty);
