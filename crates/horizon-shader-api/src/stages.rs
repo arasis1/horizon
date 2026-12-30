@@ -2002,6 +2002,7 @@ impl StageKind {
         self.prelude_rays(
             false,
             false,
+            false,
             tracing,
             rays,
             false,
@@ -2053,6 +2054,7 @@ impl StageKind {
     fn prelude_rays(
         self,
         vertex: bool,
+        quad_uv: bool,
         block_emission: bool,
         tracing: Tracing,
         rays: bool,
@@ -2100,7 +2102,7 @@ impl StageKind {
         }
         let terrain = self.terrain();
         if self == StageKind::Vertex {
-            out += &crate::inputs::vertex_input_with_emission(shaded, vertex, block_emission);
+            out += &crate::inputs::vertex_input_with_uv(shaded, vertex, quad_uv, block_emission);
         } else {
             out += &crate::inputs::declared(
                 self.input(),
@@ -2115,7 +2117,7 @@ impl StageKind {
         }
         if self == StageKind::Material {
             // The vertex stage's file joins the material's module (`compose`).
-            out += &crate::inputs::vertex_input_with_emission(shaded, vertex, block_emission);
+            out += &crate::inputs::vertex_input_with_uv(shaded, vertex, quad_uv, block_emission);
             out += &DISPLACEMENT_INPUT.wgsl();
         }
         for r in self.resources() {
@@ -2821,6 +2823,16 @@ fn texts_name<'a>(mut texts: impl Iterator<Item = &'a str>, names: &[&str]) -> b
     })
 }
 
+/// Does the composed vertex/material module include the optional quad UV input?
+/// The prelude carries the pack-wide decision even if another file opted in.
+/// Match the checker's identifiers, so comments and longer names do not count.
+pub fn has_quad_uv_input(source: &str) -> bool {
+    texts_name(
+        std::iter::once(source),
+        &[crate::inputs::VERTEX_QUAD_UV.name],
+    )
+}
+
 /// Does the composed vertex/material module include the optional block emission input?
 /// The prelude carries the pack-wide decision even if another file opted in.
 /// Match the checker's identifiers, so comments and longer names do not count.
@@ -3051,8 +3063,10 @@ pub(crate) fn compose_traced(
         );
     let block_emission =
         m.vertex.is_some() && files_name(pack, &[crate::inputs::VERTEX_BLOCK_EMISSION.name]);
+    let quad_uv = m.vertex.is_some() && files_name(pack, &[crate::inputs::VERTEX_QUAD_UV.name]);
     let mut prelude = kind.prelude_rays(
         m.vertex.is_some(),
+        quad_uv,
         block_emission,
         tracing,
         rays,
@@ -3145,12 +3159,14 @@ pub(crate) fn compose_traced(
     };
     if kind == StageKind::Vertex && m.vertex.is_some() {
         // The checker packs the pass into a spare flag. The renderer specializes it.
-        let args = if block_emission {
-            "@shaded_tint@, (flags & 8u) != 0u, 1.0, 0.0"
-        } else {
-            "@shaded_tint@, (flags & 8u) != 0u, 1.0"
-        };
-        let vertex = kind.entries().replace(SHADED_TINT_ARGUMENT, args);
+        let mut args = String::from("@shaded_tint@, (flags & 8u) != 0u, 1.0");
+        if quad_uv {
+            args.push_str(", vec3<f32>(0.0)");
+        }
+        if block_emission {
+            args.push_str(", 0.0");
+        }
+        let vertex = kind.entries().replace(SHADED_TINT_ARGUMENT, &args);
         push("<entries>", &entries(&vertex));
     } else if kind == StageKind::Material && m.displacement.is_some() {
         push(
