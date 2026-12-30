@@ -73,10 +73,9 @@ impl EntityCountView<'_> {
         for mob in self.mobs.iter().filter(|mob| !mob.removed) {
             *counts.entry(&mob.kind.id).or_default() += 1;
         }
+        let catalog = super::general::general_type_catalog();
         for row in self.general.iter() {
-            *counts
-                .entry(super::general::general_type_catalog().key(row.type_slot))
-                .or_default() += 1;
+            *counts.entry(catalog.key(row.type_slot)).or_default() += 1;
         }
         for row in self.others {
             *counts.entry(&row.kind).or_default() += 1;
@@ -2325,17 +2324,19 @@ impl Game<'_> {
             .collect()
     }
 
-    /// The levels left out of the tick, when their turn would be: their players are gone, and
-    /// whoever comes back joins, and does not jump there from where they left. One that a level
-    /// before it just sent players back to has not lost them.
+    /// The players of the levels left out of the tick, counted when the levels' turn would be, as
+    /// `ServerLevel.tick` does with nobody there too. Mostly they are gone, and whoever comes back
+    /// joins, and does not jump there from where they left; but a level before it may just have
+    /// sent some back, who can leave again before it is ticked.
     fn players_left_levels(&mut self, left_out: &[Dim]) {
+        let rule = self.spectators_generate_chunks();
+        let Some(host) = self.lan.as_ref() else {
+            return;
+        };
         for &dim in left_out {
-            if !self.needs_view_pass(dim)
-                && !self.level_has_players(dim)
-                && let Some(parked) = self.levels.parked.get_mut(&dim)
-            {
-                let nobody = std::iter::empty::<(u32, Option<(i32, i32)>)>();
-                parked.streaming.count_moves(nobody, |_| true);
+            if let Some(parked) = self.levels.parked.get_mut(&dim) {
+                let here = host.loading_players(dim.id(), rule);
+                parked.streaming.count_moves(here, |_| true);
             }
         }
     }

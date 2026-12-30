@@ -779,6 +779,12 @@ pub const VERTEX_TRANSLUCENT: Field = Field {
     doc: "With `[vertex]`, whether this is the translucent terrain pass, including when drawing its shadow. True for stained glass and ice as well as water.",
 };
 
+pub const SECTION_VISIBILITY: Field = Field {
+    name: "section_visibility",
+    ty: "f32",
+    doc: "With `[vertex]`, the section's fade-in progress, 0..1, before the near-camera adjustment. 1 where no section is fading. The renderer still applies the usual fade.",
+};
+
 /// Vector to the owning block centre and an explicit availability flag.
 pub const VERTEX_OWNER: Field = Field {
     name: "block_center",
@@ -794,7 +800,10 @@ pub(crate) fn vertex_input_with_owner(shaded_tint: bool, vertex: bool, owner: bo
     let mut out = shaded(&VERTEX_INPUT, shaded_tint);
     if vertex {
         out.truncate(out.len() - 2);
-        for f in std::iter::once(VERTEX_TRANSLUCENT).chain(owner.then_some(VERTEX_OWNER)) {
+        for f in [VERTEX_TRANSLUCENT, SECTION_VISIBILITY]
+            .into_iter()
+            .chain(owner.then_some(VERTEX_OWNER))
+        {
             out += &format!("    {}: {},\n", f.name, f.ty);
         }
         out += "}\n";

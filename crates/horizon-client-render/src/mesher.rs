@@ -940,7 +940,7 @@ impl SectionMesh {
     pub(crate) fn sort_solid_for_frame(&mut self, raster_looks: bool) {
         self.solid_greedy.clear();
         if (self.merge || greedy_meshing()) && packed::packing() && packed::greedy_decodable() {
-            // A pack here leaves all terrain to Horizon. Block layer routing has
+            // A pack here leaves solid terrain to Horizon. Block layer routing has
             // already used the sources, and merged faces have no single owner.
             if narrow::sourcing() {
                 self.solid_sources.clear();
@@ -2551,7 +2551,7 @@ impl MeshTables {
             ModLayer::Source(source) => Some(
                 source.color(
                     &self.mod_tints.values().states[state.0 as usize],
-                    self.mod_tints.values().metadata,
+                    self.mod_tints.values().metadata.as_ref(),
                 ) & 0xFF_FFFF,
             ),
         }
@@ -2576,7 +2576,7 @@ impl MeshTables {
             ModLayer::Source(source) => Some(TintSource::Fixed(
                 source.color(
                     &self.mod_tints.values().states[state.0 as usize],
-                    self.mod_tints.values().metadata,
+                    self.mod_tints.values().metadata.as_ref(),
                 ) & 0xFF_FFFF,
             )),
         }
@@ -2713,11 +2713,11 @@ impl MeshTables {
     /// drawn as the only block at `pos`, as `MovingBlockRenderState` gives
     /// it: `light` is the world's stored light (sky << 4 | block) at a
     /// position. For block models drawn outside the chunk mesh.
-    pub fn flat_light(
+    pub fn flat_light<M>(
         &self,
         state: BlockStateId,
         pos: [i32; 3],
-        quad: &horizon_assets::bake::ModelQuad,
+        quad: &horizon_assets::bake::ModelQuad<M>,
         light: impl Fn([i32; 3]) -> u8,
     ) -> u32 {
         let own = self.info.get(state.0 as usize);
