@@ -2032,7 +2032,7 @@ mod tests {
         let material = "fn material(input: MaterialInput) -> Surface {\n    \
                 return Surface(input.albedo * input.tint * vec4(input.colored_light, 1.0));\n}\n";
         let vertex = "fn vertex(input: VertexInput) -> vec3<f32> {\n    \
-                return input.position + select(input.tint.rgb * input.block_emission, vec3(0.0), input.translucent);\n}\n";
+                return input.position + select(input.tint.rgb * input.block_center.w + input.quad_uv_center, vec3(0.0), input.translucent);\n}\n";
         let files = [
             (MANIFEST, manifest),
             ("material.wgsl", material),
