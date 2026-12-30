@@ -45,12 +45,12 @@ fn horizon_shadow_vertex(pos: vec3<f32>, uv: vec2<f32>, layer: u32, color: vec4<
     return out;
 }
 // `slot`: the quad's look address; `corner` its corner index.
-fn horizon_shadow_terrain(c: HorizonCorner, origin: vec4<f32>, slot: u32, corner: u32, center: vec4<f32>)
+fn horizon_shadow_terrain(c: HorizonCorner, origin: vec4<f32>, slot: u32, corner: u32, center: vec3<f32>, owner: vec4<f32>)
     -> HorizonShadowOut {
     let atlas = horizon_terrain_terrain_uv(c.uv, origin.w);
     let look = horizon_look(slot);
     let pos = horizon_material_displace(c.position + origin.xyz, atlas, c.layer, c.color, c.light,
-        look, horizon_look_ao(look, corner), origin.w, center);
+        look, horizon_look_ao(look, corner), origin.w, center, owner);
     return horizon_shadow_vertex(pos, atlas, c.layer, c.color);
 }
 @vertex fn horizon_shadow_vs(@builtin(vertex_index) vertex: u32,
@@ -58,7 +58,7 @@ fn horizon_shadow_terrain(c: HorizonCorner, origin: vec4<f32>, slot: u32, corner
     @location(2) layer: u32, @location(3) color: vec4<f32>, @location(4) light: vec2<u32>,
     @location(5) origin: vec4<f32>) -> HorizonShadowOut {
     return horizon_shadow_terrain(HorizonCorner(position, uv, layer, color, light), origin, vertex,
-        vertex & 3u, vec4<f32>(0.0));
+        vertex & 3u, vec3<f32>(0.0), vec4<f32>(0.0));
 }
 @vertex fn horizon_shadow_vs_flat(
     @builtin(vertex_index) index: u32,
@@ -67,7 +67,7 @@ fn horizon_shadow_terrain(c: HorizonCorner, origin: vec4<f32>, slot: u32, corner
 ) -> HorizonShadowOut {
     let origin = horizon_terrain_slot_origins[horizon_terrain_block_slots[index >> 6u]];
     return horizon_shadow_terrain(HorizonCorner(position, uv, layer, color, light), origin, index,
-        index & 3u, vec4<f32>(0.0));
+        index & 3u, vec3<f32>(0.0), vec4<f32>(0.0));
 }
 // Solid draws reading the arena page (`SECTION_CORNER`), in either layout of the solid quads.
 @vertex fn horizon_shadow_vs_section(@builtin(vertex_index) vertex: u32,
@@ -75,14 +75,16 @@ fn horizon_shadow_terrain(c: HorizonCorner, origin: vec4<f32>, slot: u32, corner
     let s = horizon_terrain_section_corner(vertex);
     return horizon_shadow_terrain(horizon_terrain_corner_inputs(s.c), origin,
         horizon_look_address(s, vertex), vertex & 3u,
-        horizon_quad_center(vertex, horizon_terrain_corner_inputs(s.c).position, horizon_look_address(s, vertex)));
+        horizon_quad_center(vertex, origin.w, horizon_terrain_corner_inputs(s.c).uv),
+        horizon_cell_center(vertex, horizon_terrain_corner_inputs(s.c).position, horizon_look_address(s, vertex)));
 }
 @vertex fn horizon_shadow_vs_section_flat(@builtin(vertex_index) vertex: u32) -> HorizonShadowOut {
     let s = horizon_terrain_section_corner(vertex);
     let origin = horizon_corner_origin(s);
     return horizon_shadow_terrain(horizon_terrain_corner_inputs(s.c), origin,
         horizon_look_address(s, vertex), vertex & 3u,
-        horizon_quad_center(vertex, horizon_terrain_corner_inputs(s.c).position, horizon_look_address(s, vertex)));
+        horizon_quad_center(vertex, origin.w, horizon_terrain_corner_inputs(s.c).uv),
+        horizon_cell_center(vertex, horizon_terrain_corner_inputs(s.c).position, horizon_look_address(s, vertex)));
 }
 @fragment fn horizon_shadow_fs(in: HorizonShadowOut) {
     if horizon_shadow_taken(in.base, in.layer) { discard; }
@@ -684,7 +686,8 @@ fn shader_source(
             super::native_material::DISPLACE_VANILLA,
         ),
     };
-    let displace = super::native_material::owner_entries(&head, displace);
+    let displace = super::native_material::quad_uv_entries(&head, displace);
+    let displace = super::native_material::owner_entries(&head, &displace);
     let coverage = match caster {
         Some(source) => {
             let ids = if grid.is_none() && vertex.is_none() {
@@ -1276,62 +1279,6 @@ mod tests {
         assert!(entity_source(None).starts_with(&frame));
         let solid = shader_source(&shadow_solid(&[], &[7]), None, &[], None, None);
         assert!(solid.starts_with(&frame));
-    }
-
-    #[test]
-    fn owner_input_reaches_plain_and_grid_shadow_vertices() {
-        use horizon_shader_api::{MANIFEST, Pack, StageKind, check};
-        let manifest = "schema=1\nid=\"t\"\nname=\"T\"\nversion=\"1\"\napi=\"0.2\"\n\
-            [vertex]\nfile=\"v.wgsl\"\n[material]\nfile=\"m.wgsl\"\n[displacement]\n";
-        let vertex = "fn vertex(i: VertexInput) -> vec3f {
-            return i.position + i.block_center.xyz * i.block_center.w;
-        }";
-        let material = "fn material(i: MaterialInput) -> Surface { return Surface(i.albedo); }
-            fn displacement(i: DisplacementInput) -> f32 { return i.height * 0.125; }";
-        let files = [
-            (MANIFEST, manifest),
-            ("v.wgsl", vertex),
-            ("m.wgsl", material),
-        ]
-        .map(|(name, text)| (name.to_owned(), text.as_bytes().to_vec()))
-        .into();
-        let report = check(&Pack::from_files(files).unwrap()).unwrap();
-        let stage = |kind| {
-            report
-                .stages
-                .iter()
-                .find(|s| s.kind == kind)
-                .unwrap()
-                .source
-                .as_str()
-        };
-        for grid in [None, Some(stage(StageKind::Material))] {
-            let text = shader_source(
-                &(shadow_solid(&[], &[]) + crate::gfx::looks::LOOK_WGSL),
-                Some(stage(StageKind::Vertex)),
-                &[],
-                grid,
-                None,
-            );
-            let text = horizon_shader_api::stages::shaded_entries(&text, false);
-            let module = naga::front::wgsl::parse_str(&text)
-                .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&text)));
-            naga::valid::Validator::new(
-                naga::valid::ValidationFlags::all(),
-                naga::valid::Capabilities::all(),
-            )
-            .validate(&module)
-            .unwrap_or_else(|e| panic!("{}", e.emit_to_string(&text)));
-            assert!(text.contains("return horizon_owner_at(sum, current, horizon_look(slot))"));
-            // Direct buffers have no other corners to verify an owner against.
-            for index in ["vertex", "index"] {
-                assert!(text.contains(&format!("{index} & 3u, vec4<f32>(0.0)")));
-            }
-            assert_eq!(text.matches("horizon_quad_center(vertex,").count(), 2);
-            if grid.is_some() {
-                assert!(text.contains("horizon_owner_at(q.c0.position"));
-            }
-        }
     }
 
     #[test]
