@@ -58,7 +58,7 @@ use crate::{
     streaming::ChunkGenerator,
 };
 use horizon_core::{
-    paletted::{PalettedContainer, SavedPaletteBudget},
+    paletted::{PalettedContainer, SavedPaletteBudget, ceil_log2, storage_len},
     position::{BlockPos, ChunkPos},
     ticks::{SavedTick, TickPriority, TickTypeId},
 };
@@ -2395,7 +2395,7 @@ fn decode_column(
                 _ => None,
             };
             if let Ok(blocks) =
-                PalettedContainer::from_packed(block_strategy(), palette, data.as_deref())
+                PalettedContainer::from_packed_owned(block_strategy(), palette, data)
             {
                 target.blocks = blocks;
             }
@@ -2431,14 +2431,19 @@ fn biome_palette(b: &Tag, biomes: &Biomes, per_block: bool) -> Option<PalettedCo
         Some(Tag::LongArray(data)) => Some(data.iter().map(|&w| w as u64).collect::<Vec<_>>()),
         _ => None,
     };
-    if per_block
-        && let Ok(container) =
-            PalettedContainer::from_packed(BLOCK_BIOME_STRATEGY, palette.clone(), data.as_deref())
-    {
-        return Some(container);
-    }
-    // Early Horizon 26.4 builds stamped quart palettes as 5136.
-    PalettedContainer::from_packed(BIOME_STRATEGY, palette, data.as_deref()).ok()
+    // Early Horizon 26.4 builds stamped quart palettes as 5136. Both layouts
+    // use the same saved width, so only one can match a non-singleton's length.
+    // Singletons ignore data and keep the version's layout.
+    let quart = palette.len() > 1
+        && data.as_ref().is_some_and(|words| {
+            words.len() == storage_len(ceil_log2(palette.len()), BIOME_STRATEGY.entries())
+        });
+    let strategy = if per_block && !quart {
+        BLOCK_BIOME_STRATEGY
+    } else {
+        BIOME_STRATEGY
+    };
+    PalettedContainer::from_packed_owned(strategy, palette, data).ok()
 }
 
 fn decode_structure_refs(tag: &Tag, chunk: &mut Chunk) {
@@ -3697,6 +3702,10 @@ pub trait Backend: Send + Sync {
     }
     /// A saved record was read but could not be interpreted by SaveDir.
     fn fail_read(&self, _folder: &str, _x: i32, _z: i32, _error: &dyn std::fmt::Display) {}
+    /// Last write in Unix seconds, possibly rounded up to a later region write.
+    fn saved_chunk_modified(&self, _x: i32, _z: i32) -> Option<i64> {
+        None
+    }
     /// The saved chunk in native or complete NBT form, or `None` if absent.
     fn load_chunk(
         &self,
@@ -6064,8 +6073,8 @@ impl SaveDir {
         Ok(())
     }
     /// When the saved chunk `x, z` was last written to its region file, in seconds since the Unix
-    /// epoch, from the region header. A write waiting for the writer reads as now, an erase waiting
-    /// for it as no chunk; `None` for a chunk the file does not hold.
+    /// epoch. Native storage uses the containing region's time. A pending write reads as now.
+    /// A pending erase or a chunk the file does not hold reads as `None`.
     pub fn saved_chunk_modified(&self, x: i32, z: i32) -> Option<i64> {
         let pending = self
             .pending
@@ -6080,6 +6089,9 @@ impl SaveDir {
             }
             Some(false) => return None,
             None => {}
+        }
+        if let Some(backend) = &self.backend {
+            return backend.saved_chunk_modified(x, z);
         }
         let key = (x >> 5, z >> 5);
         let path = self.region_path("region", key.0, key.1);
@@ -9548,7 +9560,19 @@ fn decode_lod_surfaces_with(
             let palette: Vec<_> = palette
                 .iter()
                 .map(|entry| {
-                    let descriptor = BlockState::from_nbt(entry).ok()?;
+                    let mut descriptor = BlockState::from_nbt(entry).ok()?;
+                    let replaced = (registry.default_state(&descriptor.name).is_none())
+                        .then(|| horizon_world::replaced_ids::block(&descriptor.name))
+                        .flatten();
+                    // As the chunk reads it: the property values both blocks have.
+                    if let Some(name) = replaced {
+                        descriptor.name = name;
+                        let state = registry.tolerant_state_id_from_nbt(entry);
+                        layers.push(descriptor.name == "minecraft:snow");
+                        return Some(state.map(|state| {
+                            classify_lod_state(state, &descriptor.name, properties, water_state)
+                        }));
+                    }
                     layers.push(descriptor.name == "minecraft:snow");
                     let state = *states.entry(descriptor.clone()).or_insert_with(|| {
                         registry
